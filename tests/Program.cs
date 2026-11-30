@@ -36,6 +36,15 @@ internal static class Tests
             check(state.Owned.Count == 4, "Read only the synthetic fixture, including malformed unrelated dialogue");
             check(WordSearch.Match(db.Words, " 水 ", db.Label).SequenceEqual(new[] { "Water" }), "Chinese query");
             check(WordSearch.Match(db.Words, "ｗＡｔｅｒ", db.Label).SequenceEqual(new[] { "Water" }), "Case and width independent query");
+            var names = new GameDatabase { Rules = db.Rules, Labels = new Dictionary<string,string> {
+                ["Water"]="水", ["WATER"]="水", ["Beacon"]="灯标", ["???"]="？？？", ["Riddle"]="◇"
+            }};
+            check(WordSearch.Match(names.Words,"灯标",names.Label).SequenceEqual(new[]{"Beacon"}), "Search a translated keyword absent from recipes and inventory");
+            check(QueryEngine.Find(names,state,"Beacon",false).Count==0, "Catalogue-only keywords add no synthetic recipes");
+            check(WordSearch.Match(names.Words,"？？？",names.Label).Single()=="???" && WordSearch.Match(names.Words,"◇",names.Label).Single()=="Riddle", "Punctuation-only identifiers and labels");
+            check(WordSearch.Match(names.Words,"WATER",names.Label).Single()=="WATER", "Exact case distinguishes similar English IDs");
+            check(WordSearch.Match(names.Words,"水",names.Label).Count==2, "Shared translated names retain both English IDs");
+            check(WordSearch.SourceWords(",Known,Quiet\r\nKnown,,\r\nQuiet,,").Distinct().SequenceEqual(new[]{"Known","Quiet"}), "Matrix headings with empty recipe cells remain catalogue candidates");
             var rows = QueryEngine.Find(db, state, "Water", true);
             check(rows.Any(r=>r.English=="Earth") && rows.Any(r=>r.English=="Water"), "Available and self combinations");
             check(rows.All(r=>r.English!="Fire"), "Collected result excludes its pair");

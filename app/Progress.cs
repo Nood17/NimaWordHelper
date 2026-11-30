@@ -117,20 +117,26 @@ namespace NimaHelper
                     try { using (var p = Process.GetProcessById(id)) return !p.HasExited && p.ProcessName == "Am I Nima" && Math.Abs(p.StartTime.ToUniversalTime().Ticks - started) < TimeSpan.TicksPerSecond * 2; }
                     catch { return false; }
                 })) return null;
-                if (cachedLive.Database != null)
-                    foreach (var pair in BundledDatabase.Labels)
-                        if (!cachedLive.Database.Labels.ContainsKey(pair.Key) || cachedLive.Database.Labels[pair.Key] == pair.Key) cachedLive.Database.Labels[pair.Key] = pair.Value;
                 return cachedLive;
             }
             catch (IOException) { return null; }
             catch (JsonException) { return null; }
+        }
+        internal ProgressState FromLive(LiveState live)
+        {
+            // Older bridges only send names found in recipes. Keep the local catalogue searchable.
+            var labels = live.Database.Labels;
+            foreach (var pair in BundledDatabase.Labels)
+                if (!labels.TryGetValue(pair.Key, out string current) || string.IsNullOrEmpty(current) || current == pair.Key)
+                    labels[pair.Key] = pair.Value;
+            return new ProgressState { Revision = live.Revision, Description = "实时连接  ·  " + live.Owned.Length + " 个词  ·  自动同步中", IsLive = true, Owned = new HashSet<string>(live.Owned, StringComparer.Ordinal), EligibleIds = new HashSet<string>(live.EligibleIds, StringComparer.Ordinal), Database = live.Database };
         }
         public ProgressState Poll(string selectedSave = null)
         {
             RefreshSaves();
             var live = enableLive && string.IsNullOrEmpty(selectedSave) ? TryLive() : null;
             if (live?.Ready == true && live.Database?.Rules.Count > 0)
-                return new ProgressState { Revision = live.Revision, Description = "实时连接  ·  " + live.Owned.Length + " 个词  ·  自动同步中", IsLive = true, Owned = new HashSet<string>(live.Owned, StringComparer.Ordinal), EligibleIds = new HashSet<string>(live.EligibleIds, StringComparer.Ordinal), Database = live.Database };
+                return FromLive(live);
             var save = string.IsNullOrEmpty(selectedSave) ? Saves.FirstOrDefault() : Saves.FirstOrDefault(s => string.Equals(s.Path, selectedSave, StringComparison.OrdinalIgnoreCase));
             if (save == null) return new ProgressState { Revision = "none:" + selectedSave, Description = "尚未找到存档，可选择存档文件夹或查看全部搭配", Database = BundledDatabase };
             return new ProgressState { Revision = save.Path + ":" + save.ModifiedUtc.Ticks + (live != null ? ":menu" : ""), Description = "存档模式  ·  " + System.IO.Path.GetFileName(save.Path) + "  ·  " + save.Owned.Count + " 个词  ·  " + (live != null ? "游戏未进入存档" : "等待游戏实时连接"), Owned = save.Owned, Database = BundledDatabase };

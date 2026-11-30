@@ -19,7 +19,8 @@ namespace NimaHelper
         public int Schema { get; set; } = 1;
         public List<Recipe> Rules { get; set; } = new List<Recipe>();
         public Dictionary<string, string> Labels { get; set; } = new Dictionary<string, string>();
-        public IEnumerable<string> Words => Rules.SelectMany(r => new[] { r.A, r.B }.Concat(r.Results)).Distinct(StringComparer.Ordinal);
+        public IEnumerable<string> Words => Rules.SelectMany(r => new[] { r.A, r.B }.Concat(r.Results))
+            .Union(Labels.Keys, StringComparer.Ordinal);
         public string Label(string word) => Labels.TryGetValue(word, out string label) && !string.IsNullOrEmpty(label) ? label : word;
 
         public static List<Recipe> ParseSource(string source)

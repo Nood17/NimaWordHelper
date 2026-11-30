@@ -19,9 +19,14 @@ namespace NimaHelper
 
         public static List<string> Match(IEnumerable<string> words, string query, Func<string, string> label)
         {
-            string key = Normalize(query);
-            if (key.Length == 0) return new List<string>();
+            if (string.IsNullOrWhiteSpace(query)) return new List<string>();
+            string literal = query.Trim().Normalize(NormalizationForm.FormKC);
             var all = words.Distinct(StringComparer.Ordinal).ToList();
+            var ids = all.Where(w => w.Trim().Normalize(NormalizationForm.FormKC) == literal).ToList();
+            if (ids.Count > 0) return ids;
+            string key = Normalize(literal);
+            if (key.Length == 0)
+                return all.Where(w => (label(w) ?? "").Trim().Normalize(NormalizationForm.FormKC) == literal).ToList();
             var exact = all.Where(w => Normalize(w) == key || Normalize(label(w)) == key).ToList();
             return exact.Count > 0 ? exact : all.Where(w => Normalize(w).Contains(key) || Normalize(label(w)).Contains(key)).ToList();
         }
@@ -40,12 +45,12 @@ namespace NimaHelper
             if (lines.Length == 0) yield break;
             foreach (string word in lines[0].Split(','))
             {
-                string actual = word.Replace("*", "");
+                string actual = word.TrimEnd('\r').Replace("*", "");
                 if (!string.IsNullOrWhiteSpace(actual)) yield return actual;
             }
             for (int i = 1; i < lines.Length; i++)
             {
-                string actual = lines[i].Split(',')[0].Replace("*", "");
+                string actual = lines[i].Split(',')[0].TrimEnd('\r').Replace("*", "");
                 if (!string.IsNullOrWhiteSpace(actual)) yield return actual;
             }
         }

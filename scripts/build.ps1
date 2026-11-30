@@ -73,5 +73,5 @@ New-Item -ItemType Directory -Force -Path (Join-Path $release 'docs') | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'docs\preview.png') -Destination (Join-Path $release 'docs') -Force
 $hash = (Get-FileHash -LiteralPath (Join-Path $release 'NimaWordHelper.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText((Join-Path $release 'SHA256SUMS.txt'), $hash + '  NimaWordHelper.exe' + [Environment]::NewLine, (New-Object Text.UTF8Encoding($false)))
-Compress-Archive -Path (Join-Path $release '*') -DestinationPath (Join-Path $artifacts 'NimaWordHelper-Public-2.1.1-win-x64.zip') -Force
+Compress-Archive -Path (Join-Path $release '*') -DestinationPath (Join-Path $artifacts 'NimaWordHelper-Public-2.1.2-win-x64.zip') -Force
 Write-Output 'Release is ready in artifacts/release. It contains no personal progress or game assets.'

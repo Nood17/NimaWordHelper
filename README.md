@@ -2,14 +2,14 @@
 
 输入中文或英文，查看还能合出新词的搭配。点击结果行即可复制英文词名，启用实时同步后，列表随游戏进度更新。
 
-[下载 Windows 完整版（ZIP）](https://github.com/Nood17/NimaWordHelper/releases/download/v2.1.1/NimaWordHelper-Public-2.1.1-win-x64.zip) · [观看普通话配音演示（MP4）](https://github.com/Nood17/NimaWordHelper/releases/download/v2.1.0/NimaWordHelper-Promo-zh-CN.mp4) · [所有发行版本](https://github.com/Nood17/NimaWordHelper/releases)
+[下载 Windows 完整版（ZIP）](https://github.com/Nood17/NimaWordHelper/releases/download/v2.1.2/NimaWordHelper-Public-2.1.2-win-x64.zip) · [观看普通话配音演示（MP4）](https://github.com/Nood17/NimaWordHelper/releases/download/v2.1.0/NimaWordHelper-Promo-zh-CN.mp4) · [所有发行版本](https://github.com/Nood17/NimaWordHelper/releases)
 
 ## 下载后使用
 
 1. 解压 Windows 发布包，双击 `NimaWordHelper.exe`。EXE 也可以单独复制到其他文件夹运行。
 2. 程序自动查找 Steam 游戏目录和当前用户的存档。没有找到时，点击“游戏文件夹”手动选择。
 3. 首次运行会直接读取本机游戏的组合表和词条翻译，随后缓存到本机。无需 Python、浏览器、联网下载词库或先启动游戏。
-4. 输入中文或英文可搜索整个组合词库，包括尚未收集的词。勾选“仅已拥有的搭配”后，右侧只显示手里有的搭配词。清空输入框可浏览已拥有的词。点击任一结果行复制英文，例如 `Water`。
+4. 输入中文或英文可搜索游戏关键词和组合表里的词，包括尚未收集和没有配方的词。同一译名对应多个词时，左侧会列出各自的英文标识。勾选“仅已拥有的搭配”后，右侧只显示手里有的搭配词。点击任一搭配行复制英文，例如 `Water`。
 5. 首次需要同步尚未存档的游戏进度时，下载完整版 ZIP，关闭游戏，在完整版文件夹中运行助手并点击“启用实时同步”，然后从 Steam 启动游戏并读档。
 
 原生加载器放在完整版的“实时组件”文件夹，主 EXE 不内嵌或自解包原生加载器。如果系统阻止首次复制实时组件，将该文件夹的内容复制到游戏目录，再点击一次“启用实时同步”。独立查询窗口不依赖该安装步骤。

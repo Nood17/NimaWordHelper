@@ -24,7 +24,7 @@ namespace NimaHelper
             var files = new List<string> { Path.Combine(data, "data.unity3d") };
             string bundles = Path.Combine(data, @"StreamingAssets\aa\StandaloneWindows64");
             if (Directory.Exists(bundles)) files.AddRange(Directory.GetFiles(bundles, "localization-*.bundle").Where(f => Path.GetFileName(f).StartsWith("localization-string-tables-") || Path.GetFileName(f).StartsWith("localization-assets-shared_")));
-            string identity = Path.GetFullPath(gameDir) + "|" + string.Join("|", files.OrderBy(f => f, StringComparer.Ordinal).Select(f => { var info = new FileInfo(f); return info.Name + ":" + info.Length + ":" + info.LastWriteTimeUtc.Ticks; }));
+            string identity = "catalog-v2|" + Path.GetFullPath(gameDir) + "|" + string.Join("|", files.OrderBy(f => f, StringComparer.Ordinal).Select(f => { var info = new FileInfo(f); return info.Name + ":" + info.Length + ":" + info.LastWriteTimeUtc.Ticks; }));
             string signature;
             using (var sha = SHA256.Create()) signature = Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(identity)));
             string path = Path.Combine(SharedPaths.Folder, "game-data-cache.json");
@@ -54,10 +54,10 @@ namespace NimaHelper
                     }
                 if (source == null) throw new InvalidDataException("没有找到游戏组合表，请选择完整的游戏安装目录。");
                 db.Rules = GameDatabase.ParseSource(source);
+                var keys = new Dictionary<long, string>();
                 string bundles = Path.Combine(data, @"StreamingAssets\aa\StandaloneWindows64");
                 if (Directory.Exists(bundles))
                 {
-                    var keys = new Dictionary<long, string>();
                     foreach (string bundle in Directory.GetFiles(bundles, "localization-assets-shared_*.bundle"))
                         foreach (var file in Assets(manager, bundle))
                             foreach (var info in file.file.GetAssetsOfType(AssetClassID.MonoBehaviour))
@@ -77,6 +77,9 @@ namespace NimaHelper
                                     if (keys.TryGetValue(entry["m_Id"].AsLong, out string key) && !db.Labels.ContainsKey(key)) db.Labels[key] = Regex.Replace(entry["m_Localized"].AsString, "<[^>]*>", "");
                             }
                 }
+                // A named word may have neither a translated value nor a populated recipe cell.
+                foreach (string word in keys.Values.Concat(WordSearch.SourceWords(source)))
+                    if (!string.IsNullOrWhiteSpace(word) && !db.Labels.ContainsKey(word)) db.Labels.Add(word, word);
                 return db;
             }
             finally { manager.UnloadAll(true); }
