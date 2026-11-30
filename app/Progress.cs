@@ -39,7 +39,7 @@ namespace NimaHelper
         public static List<PartnerRow> Find(GameDatabase db, ProgressState state, string word, bool ownedOnly)
         {
             return db.Rules.Where(r => r.A == word || r.B == word)
-                .Where(r => (!ownedOnly || (state.Owned.Contains(word) && state.Owned.Contains(r.Partner(word)))) &&
+                .Where(r => (!ownedOnly || state.Owned.Contains(r.Partner(word))) &&
                     (state.EligibleIds != null ? state.EligibleIds.Contains(r.Id) : r.Results.Any(result => !state.Owned.Contains(result))))
                 .GroupBy(r => r.Partner(word), StringComparer.Ordinal)
                 .Select(g => new PartnerRow {

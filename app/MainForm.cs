@@ -101,18 +101,28 @@ namespace NimaHelper
         private void BindWords()
         {
             if (progress == null) return;
-            string previous = CurrentWord; var db = progress.Database; IEnumerable<string> pool = db.Words.Concat(progress.Owned).Distinct(StringComparer.Ordinal); if (ownedOnly.Checked) pool = pool.Where(progress.Owned.Contains);
-            var list = string.IsNullOrWhiteSpace(search.Text) ? pool.OrderBy(w => w, StringComparer.Ordinal).ToList() : WordSearch.Match(pool, search.Text, db.Label);
+            string previous = CurrentWord;
+            var db = progress.Database;
+            var allWords = db.Words.Concat(progress.Owned).Distinct(StringComparer.Ordinal);
+            var list = string.IsNullOrWhiteSpace(search.Text)
+                ? (ownedOnly.Checked ? progress.Owned : allWords).OrderBy(w => w, StringComparer.Ordinal).ToList()
+                : WordSearch.Match(allWords, search.Text, db.Label);
             binding = true; words.BeginUpdate(); words.Items.Clear(); foreach (string w in list) words.Items.Add(new WordItem { Word = w, Text = db.Label(w) == w ? w : db.Label(w) + "  /  " + w }); words.EndUpdate();
             int index = list.IndexOf(previous); if (list.Count > 0) words.SelectedIndex = index >= 0 ? index : 0; binding = false; wordCount.Text = list.Count + " 个匹配词"; BindPartners();
         }
         private void BindPartners()
         {
             string selected = CurrentWord; grid.DataSource = null;
-            if (progress == null || selected == null) { heading.Text = monitor.BundledDatabase.Rules.Count == 0 ? "请先选择游戏文件夹以载入词库" : "没有匹配词，可切换为全部词条"; return; }
+            if (progress == null || selected == null)
+            {
+                heading.Text = monitor.BundledDatabase.Rules.Count == 0 ? "请先选择游戏文件夹以载入词库" : "没有匹配词";
+                footer.Text = "";
+                return;
+            }
             var rows = QueryEngine.Find(progress.Database, progress, selected, ownedOnly.Checked); grid.DataSource = rows;
-            heading.Text = progress.Database.Label(selected) + " / " + selected + "   ·   " + rows.Count + " 个待发现搭配";
-            if (rows.Count == 0) footer.Text = "这个词在当前筛选下没有待发现搭配。可以取消“仅已拥有的搭配”。";
+            string ownership = progress.Owned.Contains(selected) ? "" : "（未拥有）";
+            heading.Text = progress.Database.Label(selected) + " / " + selected + ownership + "   ·   " + rows.Count + " 个待发现搭配";
+            if (rows.Count == 0) footer.Text = ownedOnly.Checked ? "已拥有的搭配词中没有待发现搭配。取消筛选可查看其他搭配词。" : "这个词在当前进度下没有待发现搭配。";
             else footer.Text = "点击任意搭配行复制英文词名  ·  " + (progress.IsLive ? "随游玩自动刷新" : "存档保存后自动刷新");
         }
         private void CopyRow(int index)

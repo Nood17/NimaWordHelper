@@ -75,6 +75,12 @@ internal static class Tests
             }
             using(var form=new MainForm(true,new ProgressMonitor(db,false){SaveDirectory=saves},text=>copied=text))
             {
+                form.SearchForTest("土",false);
+                check(form.CurrentWord=="Earth","Chinese search finds an unowned word with the owned-partner filter on");
+                form.CopyFirstForTest();
+                check(form.CurrentPartnerCount==1 && copied=="Water","Filtered results for an unowned word contain its owned partner");
+                form.SearchForTest("Earth",true);
+                check(form.CurrentWord=="Earth" && form.CurrentPartnerCount==2,"Removing the filter also shows the unowned partner");
                 form.SearchForTest("水",true); form.CopyFirstForTest();
                 check(copied=="Earth", "Copy handler returns the English partner identifier");
                 form.StartPosition=FormStartPosition.Manual;form.Location=new Point(-30000,-30000);form.Opacity=0;form.ShowInTaskbar=false;form.Show();form.PerformLayout();Application.DoEvents();
