@@ -1,0 +1,139 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace NimaHelper
+{
+    public sealed class SaveInfo
+    {
+        public string Path { get; set; }
+        public DateTime ModifiedUtc { get; set; }
+        public long SavedTicks { get; set; }
+        public HashSet<string> Owned { get; set; }
+        public override string ToString() => System.IO.Path.GetFileNameWithoutExtension(Path).Replace("autosave_", "自动 ").Replace("save_", "手动 ") + "  ·  " + Owned.Count + " 词";
+    }
+    public sealed class ProgressState
+    {
+        public string Revision { get; set; }
+        public string Description { get; set; }
+        public bool IsLive { get; set; }
+        public HashSet<string> Owned { get; set; } = new HashSet<string>(StringComparer.Ordinal);
+        public HashSet<string> EligibleIds { get; set; }
+        public GameDatabase Database { get; set; }
+    }
+    public sealed class PartnerRow
+    {
+        public string Chinese { get; set; }
+        public string English { get; set; }
+        public string Availability { get; set; }
+        public string Result { get; set; }
+        public string CopyText => English;
+    }
+
+    public static class QueryEngine
+    {
+        public static List<PartnerRow> Find(GameDatabase db, ProgressState state, string word, bool ownedOnly)
+        {
+            return db.Rules.Where(r => r.A == word || r.B == word)
+                .Where(r => (!ownedOnly || (state.Owned.Contains(word) && state.Owned.Contains(r.Partner(word)))) &&
+                    (state.EligibleIds != null ? state.EligibleIds.Contains(r.Id) : r.Results.Any(result => !state.Owned.Contains(result))))
+                .GroupBy(r => r.Partner(word), StringComparer.Ordinal)
+                .Select(g => new PartnerRow {
+                    English = g.Key, Chinese = db.Label(g.Key), Availability = state.Owned.Contains(g.Key) ? "已拥有" : "未拥有",
+                    Result = string.Join("、", g.SelectMany(r => r.Results).Distinct().Select(w => db.Label(w) + (state.Owned.Contains(w) ? "" : " [新]")))
+                }).OrderBy(row => row.English, StringComparer.Ordinal).ToList();
+        }
+    }
+
+    public sealed class ProgressMonitor
+    {
+        public GameDatabase BundledDatabase { get; private set; }
+        public List<SaveInfo> Saves { get; } = new List<SaveInfo>();
+        public string SaveDirectory { get; set; } = SharedPaths.SaveDir;
+        private readonly Dictionary<string, SaveInfo> cache = new Dictionary<string, SaveInfo>(StringComparer.OrdinalIgnoreCase);
+        private LiveState cachedLive;
+        private DateTime liveModified;
+        private readonly bool enableLive;
+        public ProgressMonitor(GameDatabase database = null, bool enableLive = true)
+        {
+            BundledDatabase = database ?? new GameDatabase();
+            this.enableLive = enableLive;
+        }
+        public void SetDatabase(GameDatabase database) { BundledDatabase = database; }
+        public static string ReadShared(string path)
+        {
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var reader = new StreamReader(stream)) return reader.ReadToEnd();
+        }
+        public static SaveInfo ReadSave(string path)
+        {
+            // ES3 permits unquoted numeric dictionary keys; Json.NET accepts these.
+            string text = ReadShared(path);
+            var bank = Es3Reader.Property(text, "WordBank")?["value"] as JArray;
+            if (bank == null) throw new InvalidDataException("存档没有词库数据");
+            long ticks = (long?)Es3Reader.Property(text, "HeaderData")?["value"]?["SaveDateTime"]?["ticks"] ?? File.GetLastWriteTimeUtc(path).Ticks;
+            return new SaveInfo { Path = path, ModifiedUtc = File.GetLastWriteTimeUtc(path), SavedTicks = ticks, Owned = new HashSet<string>(bank.Select(w => (string)w["word"]).Where(w => !string.IsNullOrEmpty(w)), StringComparer.Ordinal) };
+        }
+        private void RefreshSaves()
+        {
+            Saves.Clear();
+            if (!Directory.Exists(SaveDirectory)) return;
+            foreach (string path in Directory.EnumerateFiles(SaveDirectory, "*.es3").Where(p => System.IO.Path.GetFileName(p).StartsWith("save_", StringComparison.Ordinal) || System.IO.Path.GetFileName(p).StartsWith("autosave_", StringComparison.Ordinal)))
+            {
+                try
+                {
+                    if (!cache.TryGetValue(path, out var save) || save.ModifiedUtc != File.GetLastWriteTimeUtc(path)) cache[path] = save = ReadSave(path);
+                    Saves.Add(save);
+                }
+                catch (IOException) { if (cache.TryGetValue(path, out var old)) Saves.Add(old); }
+                catch (JsonException) { if (cache.TryGetValue(path, out var old)) Saves.Add(old); }
+                catch (InvalidDataException) { }
+            }
+            Saves.Sort((a, b) => b.SavedTicks.CompareTo(a.SavedTicks));
+        }
+        public static bool IsFresh(LiveState live, LiveHeartbeat heartbeat, DateTime utcNow, Func<int, long, bool> processMatches)
+        {
+            return live != null && heartbeat != null && live.Schema == 1 && live.ProcessId == heartbeat.ProcessId && live.ProcessStartedUtcTicks == heartbeat.ProcessStartedUtcTicks &&
+                heartbeat.UtcTicks <= utcNow.AddSeconds(2).Ticks && heartbeat.UtcTicks >= utcNow.AddSeconds(-6).Ticks && processMatches(live.ProcessId, live.ProcessStartedUtcTicks);
+        }
+        private LiveState TryLive()
+        {
+            try
+            {
+                if (!File.Exists(SharedPaths.LiveFile) || !File.Exists(SharedPaths.HeartbeatFile)) return null;
+                var heartbeat = JsonConvert.DeserializeObject<LiveHeartbeat>(ReadShared(SharedPaths.HeartbeatFile));
+                DateTime modified = File.GetLastWriteTimeUtc(SharedPaths.LiveFile);
+                if (cachedLive == null || modified != liveModified)
+                {
+                    var next = JsonConvert.DeserializeObject<LiveState>(ReadShared(SharedPaths.LiveFile));
+                    cachedLive = next; liveModified = modified;
+                }
+                if (!IsFresh(cachedLive, heartbeat, DateTime.UtcNow, (id, started) =>
+                {
+                    try { using (var p = Process.GetProcessById(id)) return !p.HasExited && p.ProcessName == "Am I Nima" && Math.Abs(p.StartTime.ToUniversalTime().Ticks - started) < TimeSpan.TicksPerSecond * 2; }
+                    catch { return false; }
+                })) return null;
+                if (cachedLive.Database != null)
+                    foreach (var pair in BundledDatabase.Labels)
+                        if (!cachedLive.Database.Labels.ContainsKey(pair.Key) || cachedLive.Database.Labels[pair.Key] == pair.Key) cachedLive.Database.Labels[pair.Key] = pair.Value;
+                return cachedLive;
+            }
+            catch (IOException) { return null; }
+            catch (JsonException) { return null; }
+        }
+        public ProgressState Poll(string selectedSave = null)
+        {
+            RefreshSaves();
+            var live = enableLive && string.IsNullOrEmpty(selectedSave) ? TryLive() : null;
+            if (live?.Ready == true && live.Database?.Rules.Count > 0)
+                return new ProgressState { Revision = live.Revision, Description = "实时连接  ·  " + live.Owned.Length + " 个词  ·  自动同步中", IsLive = true, Owned = new HashSet<string>(live.Owned, StringComparer.Ordinal), EligibleIds = new HashSet<string>(live.EligibleIds, StringComparer.Ordinal), Database = live.Database };
+            var save = string.IsNullOrEmpty(selectedSave) ? Saves.FirstOrDefault() : Saves.FirstOrDefault(s => string.Equals(s.Path, selectedSave, StringComparison.OrdinalIgnoreCase));
+            if (save == null) return new ProgressState { Revision = "none:" + selectedSave, Description = "尚未找到存档，可选择存档文件夹或查看全部搭配", Database = BundledDatabase };
+            return new ProgressState { Revision = save.Path + ":" + save.ModifiedUtc.Ticks + (live != null ? ":menu" : ""), Description = "存档模式  ·  " + System.IO.Path.GetFileName(save.Path) + "  ·  " + save.Owned.Count + " 个词  ·  " + (live != null ? "游戏未进入存档" : "等待游戏实时连接"), Owned = save.Owned, Database = BundledDatabase };
+        }
+    }
+}

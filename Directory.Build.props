@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <Version>2.1.0</Version>
+    <LangVersion>10</LangVersion>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/NimaWordHelper/</PathMap>
+  </PropertyGroup>
+</Project>

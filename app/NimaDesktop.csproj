@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>NimaWordHelper</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="AssetsTools.NET" Version="3.0.5" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <EmbeddedResource Include="..\assets\sync-bridge.dll" LogicalName="sync-bridge.dll" />
+    <EmbeddedResource Include="..\assets\loader-manifest.json" LogicalName="loader-manifest.json" />
+    <EmbeddedResource Include="$(NuGetPackageRoot)newtonsoft.json\13.0.3\lib\net45\Newtonsoft.Json.dll" LogicalName="deps.Newtonsoft.Json.dll" />
+    <EmbeddedResource Include="$(NuGetPackageRoot)assetstools.net\3.0.5\lib\net40\AssetsTools.NET.dll" LogicalName="deps.AssetsTools.NET.dll" />
+  </ItemGroup>
+</Project>

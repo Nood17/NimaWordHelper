@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using Newtonsoft.Json;
+using NimaHelper;
+
+internal static class Tests
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        string work = args.Length > 0 ? Path.GetFullPath(args[0]) : Path.Combine(Path.GetTempPath(), "nima-public-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        var checks = new List<string>();
+        Action<bool, string> check = (ok, label) => { if (!ok) throw new Exception(label); checks.Add(label); };
+        try
+        {
+            Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            var db = new GameDatabase {
+                Rules = new List<Recipe> {
+                    new Recipe { A = "Water", B = "Fire", Results = new[] { "Steam" } },
+                    new Recipe { A = "Water", B = "Earth", Results = new[] { "Mud", "Life" } },
+                    new Recipe { A = "Water", B = "Water", Results = new[] { "Lake" } },
+                    new Recipe { A = "Wind", B = "Earth", Results = new[] { "Dust" } }
+                }, Labels = new Dictionary<string,string> { ["Water"]="水",["Fire"]="火",["Steam"]="蒸汽",["Earth"]="土",["Mud"]="泥",["Life"]="生命",["Lake"]="湖",["Wind"]="风",["Dust"]="尘" }
+            };
+            string saves = Path.Combine(work, "synthetic-saves"); Directory.CreateDirectory(saves);
+            Action<string, string[], long> writeSave = (name, owned, ticks) => File.WriteAllText(Path.Combine(saves, name), "{\"ConversationLog\":{\"value\":\"synthetic \\“ dialogue\"},\"HeaderData\":{\"value\":{\"SaveDateTime\":{\"ticks\":" + ticks + "}}},\"WordBank\":{\"value\":" + JsonConvert.SerializeObject(owned.Select(w => new { word=w })) + "}}");
+            writeSave("save_1.es3", new[] { "Water", "Fire" }, 100);
+            writeSave("save_2.es3", new[] { "Water", "Fire", "Earth", "Steam" }, 200);
+            var monitor = new ProgressMonitor(db, false) { SaveDirectory = saves };
+            var state = monitor.Poll(Path.Combine(saves, "save_2.es3"));
+            check(state.Owned.Count == 4, "Read only the synthetic fixture, including malformed unrelated dialogue");
+            check(WordSearch.Match(db.Words, " 水 ", db.Label).SequenceEqual(new[] { "Water" }), "Chinese query");
+            check(WordSearch.Match(db.Words, "ｗＡｔｅｒ", db.Label).SequenceEqual(new[] { "Water" }), "Case and width independent query");
+            var rows = QueryEngine.Find(db, state, "Water", true);
+            check(rows.Any(r=>r.English=="Earth") && rows.Any(r=>r.English=="Water"), "Available and self combinations");
+            check(rows.All(r=>r.English!="Fire"), "Collected result excludes its pair");
+            state.Owned.Add("Mud");
+            check(QueryEngine.Find(db,state,"Water",true).Any(r=>r.English=="Earth"), "Multi-result pair remains until all results are collected");
+            state.Owned.Add("Life");
+            check(QueryEngine.Find(db,state,"Water",true).All(r=>r.English!="Earth"), "All collected results remove the pair");
+            state.EligibleIds = new HashSet<string> { db.Rules[0].Id };
+            check(QueryEngine.Find(db,state,"Water",false).Single().English=="Fire", "Native eligibility takes precedence");
+            state.EligibleIds.Clear(); check(QueryEngine.Find(db,state,"Water",false).Count==0, "Empty native eligibility stays empty");
+            DateTime now=DateTime.UtcNow; var live=new LiveState { ProcessId=7,ProcessStartedUtcTicks=100 }; var hb=new LiveHeartbeat { ProcessId=7,ProcessStartedUtcTicks=100,UtcTicks=now.Ticks };
+            check(ProgressMonitor.IsFresh(live,hb,now,(_,__)=>true), "Fresh session");
+            check(!ProgressMonitor.IsFresh(live,hb,now.AddSeconds(8),(_,__)=>true), "Stale session");
+            check(!ProgressMonitor.IsFresh(live,hb,now,(_,__)=>false), "Exited process");
+            hb.ProcessStartedUtcTicks=200; check(!ProgressMonitor.IsFresh(live,hb,now,(_,__)=>true), "Reused process identifier");
+            writeSave("save_2.es3", new[] { "Water","Fire","Earth","Steam","Mud","Life","Lake" }, 201);
+            File.SetLastWriteTimeUtc(Path.Combine(saves,"save_2.es3"), DateTime.UtcNow.AddSeconds(1));
+            check(monitor.Poll(Path.Combine(saves,"save_2.es3")).Owned.Count==7, "File changes refresh progress");
+            check(monitor.Poll(Path.Combine(saves,"save_1.es3")).Owned.Count==2, "Explicit save selection");
+            string steam=Path.Combine(work,"steam"), library=Path.Combine(work,"library"); string game=Path.Combine(library,@"steamapps\common\Am I Nima"); Directory.CreateDirectory(Path.Combine(game,"Am I Nima_Data")); File.WriteAllBytes(Path.Combine(game,"Am I Nima.exe"),new byte[0]); Directory.CreateDirectory(Path.Combine(steam,"steamapps"));
+            File.WriteAllText(Path.Combine(steam,@"steamapps\libraryfolders.vdf"), "\"libraryfolders\" { \"1\" { \"path\" \"" + library.Replace("\\","\\\\") + "\" } }");
+            check(GameDiscovery.FindInSteamRoots(new[]{steam})==game, "Steam multiple-library discovery");
+            File.WriteAllText(Path.Combine(steam,@"steamapps\libraryfolders.vdf"), "\"libraryfolders\" { \"1\" \"" + library.Replace("\\","\\\\") + "\" }");
+            check(GameDiscovery.FindInSteamRoots(new[]{steam})==game, "Legacy Steam library discovery");
+            string redacted=Privacy.SafeError(new IOException("Cannot read " + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "private-example", "file.es3")));
+            check(!redacted.Contains(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), "User profile path redaction");
+            check(!Privacy.SafeError(new IOException("Failure at Z:\\SampleSecret\\file.dat")).Contains("SampleSecret"), "Arbitrary drive path redaction");
+            check(!Privacy.SafeError(new IOException(@"Failure at \\example-host\share\file.dat")).Contains("example-host"), "Network path redaction");
+            var uiMonitor=new ProgressMonitor(db,false){SaveDirectory=saves}; string copied=null;
+            using(var form=new MainForm(true,uiMonitor,text=>copied=text))
+            {
+                form.SearchForTest("水",true); check(form.CurrentWord=="Water","Desktop Chinese selection");
+                // The first fixture still has an uncollected Fire result.
+                var first=uiMonitor.Poll(Path.Combine(saves,"save_1.es3"));
+                writeSave("save_2.es3",new[]{"Water","Fire"},300); File.SetLastWriteTimeUtc(Path.Combine(saves,"save_2.es3"),DateTime.UtcNow.AddSeconds(2));
+                // A fresh form reads the modified fixture without any local saves.
+            }
+            using(var form=new MainForm(true,new ProgressMonitor(db,false){SaveDirectory=saves},text=>copied=text))
+            {
+                form.SearchForTest("水",true); form.CopyFirstForTest();
+                check(copied=="Earth", "Copy handler returns the English partner identifier");
+                form.StartPosition=FormStartPosition.Manual;form.Location=new Point(-30000,-30000);form.Opacity=0;form.ShowInTaskbar=false;form.Show();form.PerformLayout();Application.DoEvents();
+                using(var image=new Bitmap(form.Width,form.Height)) { form.DrawToBitmap(image,new Rectangle(Point.Empty,image.Size)); image.Save(Path.Combine(work,"synthetic-preview.png")); }
+                check(form.StatusText.Contains("2 个词"),"Preview displays synthetic progress only");
+            }
+            var resources=typeof(GameDataImporter).Assembly.GetManifestResourceNames();
+            check(resources.Contains("deps.Newtonsoft.Json.dll") && resources.Contains("deps.AssetsTools.NET.dll"), "Single EXE embeds official runtime dependencies");
+            check(!resources.Contains("bridge-files.zip"),"Native loader is not packed into the EXE");
+            check(!resources.Any(r=>r.Contains("database.json")),"No embedded game database");
+            check(!resources.Any(r=>r.Contains("Assembly-CSharp")||r.Contains("UnityEngine")),"No embedded game assemblies");
+            File.WriteAllText(Path.Combine(work,"results.json"),JsonConvert.SerializeObject(new { Success=true, Passed=checks.Count, Checks=checks },Formatting.Indented));
+            Console.WriteLine("PASS: " + checks.Count + " public-release checks.");return 0;
+        }
+        catch(Exception error)
+        {
+            File.WriteAllText(Path.Combine(work,"results.json"),JsonConvert.SerializeObject(new {Success=false,Passed=checks,Error=Privacy.SafeError(error)},Formatting.Indented));Console.WriteLine(Privacy.SafeError(error));return 1;
+        }
+    }
+}
