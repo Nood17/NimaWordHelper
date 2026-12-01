@@ -26,7 +26,7 @@ New-Item -ItemType Directory -Force -Path $runtime | Out-Null
 $release=Join-Path $root 'artifacts\release'
 foreach ($name in @('NimaWordHelper.exe','README.md','THIRD_PARTY_NOTICES.md','LICENSE','SHA256SUMS.txt')) { Copy-Item -LiteralPath (Join-Path $release $name) -Destination $runtime }
 foreach ($folder in @('licenses','docs','third-party-source','实时组件')) { Copy-Item -LiteralPath (Join-Path $release $folder) -Destination $runtime -Recurse -Force }
-Copy-Item -LiteralPath (Join-Path $runtime 'NimaWordHelper.exe') -Destination (Join-Path $output 'NimaWordHelper-Public-2.3.0.exe')
+Copy-Item -LiteralPath (Join-Path $runtime 'NimaWordHelper.exe') -Destination (Join-Path $output 'NimaWordHelper-Public-2.4.0.exe')
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 function Write-PublicArchive([string]$Tree,[string]$ZipPath) {
@@ -44,8 +44,8 @@ function Write-PublicArchive([string]$Tree,[string]$ZipPath) {
         }
     } finally { $zip.Dispose();$stream.Dispose() }
 }
-Write-PublicArchive $source (Join-Path $output 'NimaWordHelper-Source-2.3.0.zip')
-Write-PublicArchive $runtime (Join-Path $output 'NimaWordHelper-Public-2.3.0-win-x64.zip')
-$sums=@(foreach($name in @('NimaWordHelper-Public-2.3.0.exe','NimaWordHelper-Source-2.3.0.zip','NimaWordHelper-Public-2.3.0-win-x64.zip')) { (Get-FileHash -LiteralPath (Join-Path $output $name) -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name })
+Write-PublicArchive $source (Join-Path $output 'NimaWordHelper-Source-2.4.0.zip')
+Write-PublicArchive $runtime (Join-Path $output 'NimaWordHelper-Public-2.4.0-win-x64.zip')
+$sums=@(foreach($name in @('NimaWordHelper-Public-2.4.0.exe','NimaWordHelper-Source-2.4.0.zip','NimaWordHelper-Public-2.4.0-win-x64.zip')) { (Get-FileHash -LiteralPath (Join-Path $output $name) -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name })
 [IO.File]::WriteAllLines((Join-Path $output 'SHA256SUMS.txt'),$sums,(New-Object Text.UTF8Encoding($false)))
 Write-Output 'Publication files are ready. Upload github-source as the repository; attach the EXE/ZIP to a release.'

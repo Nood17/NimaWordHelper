@@ -37,6 +37,22 @@ namespace NimaHelper
 
     public static class QueryEngine
     {
+        public static Dictionary<string, List<RecipeQueryRow>> CraftableNewWords(ProgressState state)
+        {
+            if (!state.HasInventory) return new Dictionary<string, List<RecipeQueryRow>>(StringComparer.Ordinal);
+
+            return (from rule in state.Database.Rules
+                    where state.Owned.Contains(rule.A) && state.Owned.Contains(rule.B)
+                    where state.EligibleIds == null || state.EligibleIds.Contains(rule.Id)
+                    from result in rule.Results
+                    where !string.IsNullOrWhiteSpace(result) && !state.Owned.Contains(result)
+                    group rule by result)
+                .ToDictionary(g => g.Key, g => g.GroupBy(r => r.Id, StringComparer.Ordinal)
+                    .Select(pair => pair.First())
+                    .OrderBy(r => r.A, StringComparer.Ordinal).ThenBy(r => r.B, StringComparer.Ordinal)
+                    .Select(r => new RecipeQueryRow(state, r.A, r.B)).ToList(), StringComparer.Ordinal);
+        }
+
         public static List<RecipeQueryRow> Combinations(ProgressState state, string first, string secondQuery)
         {
             var db = state.Database;

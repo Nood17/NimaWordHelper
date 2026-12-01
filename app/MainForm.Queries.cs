@@ -8,7 +8,7 @@ namespace NimaHelper
 {
     public sealed partial class MainForm
     {
-        private enum QueryMode { Discovery, Combination, Source }
+        private enum QueryMode { Discovery, Combination, Source, Craftable }
         private QueryMode mode;
         private Label searchCaption;
         private readonly Label secondCaption = new Label();
@@ -17,6 +17,8 @@ namespace NimaHelper
         private readonly Button storySources = new Button { Name = "storySources" };
         private bool storyView;
         private string sourceWord;
+        private Dictionary<string, List<RecipeQueryRow>> craftableWords;
+        private string craftableSearch = "", otherSearch = "";
 
         private Control BuildModeSelector()
         {
@@ -24,6 +26,7 @@ namespace NimaHelper
             AddMode(bar, QueryMode.Discovery, "待发现搭配");
             AddMode(bar, QueryMode.Combination, "合成查询");
             AddMode(bar, QueryMode.Source, "来源查询");
+            AddMode(bar, QueryMode.Craftable, "可合成新词");
             return bar;
         }
 
@@ -40,6 +43,10 @@ namespace NimaHelper
             tab.CheckedChanged += (_, __) =>
             {
                 if (!tab.Checked) return;
+                bool wasCraftable = mode == QueryMode.Craftable;
+                bool isCraftable = value == QueryMode.Craftable;
+                if (wasCraftable) craftableSearch = search.Text;
+                if (isCraftable) otherSearch = search.Text;
                 mode = value;
                 grid.DataSource = null;
                 ConfigureColumns();
@@ -47,9 +54,11 @@ namespace NimaHelper
                 ownedOnly.Visible = reveal.Visible = discovery;
                 secondCaption.Visible = secondSearch.Visible = mode == QueryMode.Combination;
                 recipeSources.Visible = storySources.Visible = mode == QueryMode.Source;
-                searchCaption.Text = discovery ? "搜索中文 / English" :
+                searchCaption.Text = isCraftable ? "搜索可合成的新词" : discovery ? "搜索中文 / English" :
                     mode == QueryMode.Source ? "目标词（中文 / English）" : "第一个词（中文 / English）";
-                BindWords();
+                string query = isCraftable ? craftableSearch : wasCraftable ? otherSearch : search.Text;
+                if (search.Text == query) BindWords();
+                else search.Text = query;
             };
             bar.Controls.Add(tab);
         }
@@ -119,6 +128,12 @@ namespace NimaHelper
                 return;
             }
             grid.SelectionMode = DataGridViewSelectionMode.CellSelect;
+            if (mode == QueryMode.Craftable)
+            {
+                AddColumn(nameof(RecipeQueryRow.FirstName), "材料一（点击复制英文）", 50);
+                AddColumn(nameof(RecipeQueryRow.SecondName), "材料二（点击复制英文）", 50);
+                return;
+            }
             bool source = mode == QueryMode.Source;
             AddColumn(nameof(RecipeQueryRow.FirstName), source ? "材料一" : "搭配词", 35);
             AddColumn(nameof(RecipeQueryRow.FirstStatus), "状态", 15);
@@ -164,6 +179,26 @@ namespace NimaHelper
                 footer.Text = "当前游戏数据中未找到这个词的配方或可确认的剧情、事件获取记录。";
             else
                 footer.Text = string.IsNullOrWhiteSpace(secondSearch.Text) ? "游戏组合表中没有以这个词为材料的配方。" : "没有匹配这两个词的配方。清空第二个词可查看全部搭配。";
+        }
+
+        private void BindCraftable(string selected)
+        {
+            footer.ForeColor = muted;
+            if (selected != null && craftableWords.TryGetValue(selected, out var recipes))
+            {
+                grid.DataSource = recipes;
+                heading.Text = RecipeQueryRow.DisplayName(progress.Database, selected) + "   ·   " + recipes.Count + " 组可用配方";
+                footer.Text = progress.IsLive ? "词库变化时自动刷新。" : "当前存档更新后自动刷新。";
+                return;
+            }
+
+            if (progress.Database.Rules.Count == 0)
+                heading.Text = "请先选择游戏文件夹以载入词库";
+            else if (!progress.HasInventory)
+                heading.Text = "选取存档或连接游戏后查看";
+            else
+                heading.Text = craftableWords.Count == 0 ? "当前材料合不出未收集的词" : "没有匹配的新词";
+            footer.Text = "";
         }
     }
 }

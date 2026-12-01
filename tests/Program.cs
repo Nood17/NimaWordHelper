@@ -96,6 +96,16 @@ internal static class Tests
             check(QueryEngine.Combinations(recipeState,"Water","Earth").Count==2, "Mirrored rows do not duplicate outputs");
             recipeState.HasInventory=false;
             check(QueryEngine.Sources(recipeState,"Life")[0].FirstStatus=="未知","Catalogue works without an inventory");
+            var craftState = new ProgressState { Database = repeated, Owned = new HashSet<string> { "Water", "Fire", "Earth", "Steam", "Mud" } };
+            var ready = QueryEngine.CraftableNewWords(craftState);
+            check(ready.Keys.OrderBy(w => w, StringComparer.Ordinal).SequenceEqual(new[] { "Lake", "Life" }) && ready["Life"].Count == 1,
+                "Craftable list includes same-word and multi-output recipes, excludes owned results, missing ingredients and mirrored duplicates");
+            craftState.Owned.Add("Wind");
+            check(QueryEngine.CraftableNewWords(craftState)["Life"].Count == 2, "Each new word lists all available ingredient pairs");
+            craftState.EligibleIds = new HashSet<string> { repeated.Rules[1].Id };
+            check(QueryEngine.CraftableNewWords(craftState).Single().Key == "Life", "Craftable list respects live eligibility");
+            craftState.HasInventory = false;
+            check(QueryEngine.CraftableNewWords(craftState).Count == 0, "Craftable list requires progress data");
             DateTime now=DateTime.UtcNow; var live=new LiveState { ProcessId=7,ProcessStartedUtcTicks=100 }; var hb=new LiveHeartbeat { ProcessId=7,ProcessStartedUtcTicks=100,UtcTicks=now.Ticks };
             check(ProgressMonitor.IsFresh(live,hb,now,(_,__)=>true), "Fresh session");
             check(!ProgressMonitor.IsFresh(live,hb,now.AddSeconds(8),(_,__)=>true), "Stale session");
@@ -160,6 +170,24 @@ internal static class Tests
                 discover.Checked=true; form.SearchForTest("水",true);
                 using(var image=new Bitmap(form.Width,form.Height)) { form.DrawToBitmap(image,new Rectangle(Point.Empty,image.Size)); image.Save(Path.Combine(work,"synthetic-preview.png")); }
                 check(form.StatusText.Contains("2 个词"),"Preview displays synthetic progress only");
+                var craftable = (RadioButton)form.Controls.Find("modeCraftable", true).Single();
+                var wordList = (ListBox)form.Controls.Find("wordList", true).Single();
+                craftable.Checked = true;
+                check(first.Text == "" && wordList.Items.Cast<WordItem>().Select(w => w.Word).SequenceEqual(new[] { "Lake", "Steam" }),
+                    "Craftable tab opens with all new words and a separate search");
+                first.Text = "蒸汽";
+                form.CopyFirstForTest();
+                check(form.CurrentWord == "Steam" && results.Rows.Count == 1 && copied == "Water",
+                    "Find a craftable word in Chinese and copy an ingredient in English");
+                writeSave("save_2.es3", new[] { "Water", "Fire", "Steam" }, 301);
+                File.SetLastWriteTimeUtc(Path.Combine(saves, "save_2.es3"), DateTime.UtcNow.AddSeconds(3));
+                typeof(MainForm).GetMethod("RefreshProgress", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    .Invoke(form, new object[] { false });
+                check(wordList.Items.Count == 0 && results.Rows.Count == 0, "Acquired word disappears on the next progress poll");
+                first.Clear();
+                check(form.CurrentWord == "Lake" && results.Rows.Count == 1, "Other craftable words remain after refresh");
+                discover.Checked = true;
+                check(first.Text == "水" && form.CurrentWord == "Water", "Switching back restores the previous search");
             }
             var resources=typeof(GameDataImporter).Assembly.GetManifestResourceNames();
             check(resources.Contains("deps.Newtonsoft.Json.dll") && resources.Contains("deps.AssetsTools.NET.dll"), "Single EXE embeds official runtime dependencies");

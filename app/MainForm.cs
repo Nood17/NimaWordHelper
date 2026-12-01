@@ -75,7 +75,7 @@ namespace NimaHelper
             searchCaption = Label("搜索中文 / English", muted);
             left.Controls.Add(searchCaption, 0, 0); search.Name = "wordSearch"; search.Dock = DockStyle.Fill; search.BackColor = card; search.ForeColor = foreground; search.BorderStyle = BorderStyle.FixedSingle; search.Font = new Font(Font.FontFamily, 14); search.Margin = new Padding(0, 2, 0, 2); search.TextChanged += (_, __) => BindWords(); left.Controls.Add(search, 0, 1);
             wordCount.Dock = DockStyle.Fill; wordCount.TextAlign = ContentAlignment.MiddleLeft; wordCount.ForeColor = muted; left.Controls.Add(wordCount, 0, 2);
-            words.Dock = DockStyle.Fill; words.BorderStyle = BorderStyle.None; words.BackColor = card; words.ForeColor = foreground; words.Font = new Font(Font.FontFamily, 10); words.ItemHeight = 27; words.IntegralHeight = false; words.SelectedIndexChanged += (_, __) => { if (!binding) BindResults(); }; left.Controls.Add(words, 0, 3); columns.Controls.Add(left, 0, 0);
+            words.Name = "wordList"; words.Dock = DockStyle.Fill; words.BorderStyle = BorderStyle.None; words.BackColor = card; words.ForeColor = foreground; words.Font = new Font(Font.FontFamily, 10); words.ItemHeight = 27; words.IntegralHeight = false; words.SelectedIndexChanged += (_, __) => { if (!binding) BindResults(); }; left.Controls.Add(words, 0, 3); columns.Controls.Add(left, 0, 0);
             var right = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3 }; right.RowStyles.Add(new RowStyle(SizeType.Absolute, 50)); right.RowStyles.Add(new RowStyle(SizeType.Absolute, 36)); right.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); heading.Dock = DockStyle.Fill; heading.Font = new Font(Font.FontFamily, 15, FontStyle.Bold); heading.TextAlign = ContentAlignment.MiddleLeft; right.Controls.Add(heading, 0, 0);
             var options = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty }; ownedOnly.Text = "仅已拥有的搭配"; ownedOnly.Checked = true; ownedOnly.AutoSize = true; ownedOnly.ForeColor = muted; ownedOnly.Margin = new Padding(0, 4, 24, 0); ownedOnly.CheckedChanged += (_, __) => BindWords(); reveal.Text = "显示合成结果"; reveal.AutoSize = true; reveal.ForeColor = muted; reveal.Margin = new Padding(0, 4, 0, 0); reveal.CheckedChanged += (_, __) => { if (mode == QueryMode.Discovery) grid.Columns["Result"].Visible = reveal.Checked; }; options.Controls.Add(ownedOnly); options.Controls.Add(reveal); AddRecipeSearchControls(options); right.Controls.Add(options, 0, 1);
             grid.Dock = DockStyle.Fill; grid.BackgroundColor = card; grid.BorderStyle = BorderStyle.None; grid.GridColor = Color.FromArgb(46, 59, 71); grid.EnableHeadersVisualStyles = false; grid.AutoGenerateColumns = false; grid.ReadOnly = true; grid.AllowUserToAddRows = false; grid.AllowUserToDeleteRows = false; grid.AllowUserToResizeRows = false; grid.RowHeadersVisible = false; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; grid.MultiSelect = false; grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill; grid.RowTemplate.Height = 43; grid.ColumnHeadersHeight = 38; grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
@@ -116,16 +116,24 @@ namespace NimaHelper
             if (progress == null) return;
             string previous = CurrentWord;
             var db = progress.Database;
-            var allWords = db.Words.Concat(progress.Owned).Distinct(StringComparer.Ordinal);
+            bool craftable = mode == QueryMode.Craftable;
+            if (craftable) craftableWords = QueryEngine.CraftableNewWords(progress);
+            var allWords = craftable ? craftableWords.Keys : db.Words.Concat(progress.Owned).Distinct(StringComparer.Ordinal);
             var list = string.IsNullOrWhiteSpace(search.Text)
                 ? (mode == QueryMode.Discovery && ownedOnly.Checked ? progress.Owned : allWords).OrderBy(w => w, StringComparer.Ordinal).ToList()
                 : WordSearch.Match(allWords, search.Text, db.Label);
             binding = true; words.BeginUpdate(); words.Items.Clear(); foreach (string w in list) words.Items.Add(new WordItem { Word = w, Text = RecipeQueryRow.DisplayName(db, w) }); words.EndUpdate();
-            int index = list.IndexOf(previous); if (list.Count > 0) words.SelectedIndex = index >= 0 ? index : 0; binding = false; wordCount.Text = list.Count + " 个匹配词"; BindResults();
+            int index = list.IndexOf(previous); if (list.Count > 0) words.SelectedIndex = index >= 0 ? index : 0; binding = false;
+            if (craftable)
+                wordCount.Text = search.TextLength == 0 ? list.Count + " 个可合成新词" : list.Count + " / " + craftableWords.Count + " 个可合成新词";
+            else
+                wordCount.Text = list.Count + " 个匹配词";
+            BindResults();
         }
         private void BindResults()
         {
             string selected = CurrentWord; grid.DataSource = null;
+            if (mode == QueryMode.Craftable && progress != null) { BindCraftable(selected); return; }
             if (progress == null || selected == null)
             {
                 if (mode == QueryMode.Source) SetSourceCounts(0, 0);
