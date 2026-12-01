@@ -14,13 +14,29 @@ namespace NimaHelper
         public string Partner(string word) => A == word ? B : A;
     }
 
+    public sealed class StorySource
+    {
+        public string Chapter { get; set; }
+        public string Location { get; set; }
+        public string Condition { get; set; }
+    }
+
     public sealed class GameDatabase
     {
         public int Schema { get; set; } = 1;
         public List<Recipe> Rules { get; set; } = new List<Recipe>();
         public Dictionary<string, string> Labels { get; set; } = new Dictionary<string, string>();
+        public Dictionary<string, List<StorySource>> StorySources { get; set; } = new Dictionary<string, List<StorySource>>();
         public IEnumerable<string> Words => Rules.SelectMany(r => new[] { r.A, r.B }.Concat(r.Results))
-            .Union(Labels.Keys, StringComparer.Ordinal);
+            .Union(Labels.Keys, StringComparer.Ordinal).Union(StorySources.Keys, StringComparer.Ordinal);
+        public void AddSource(string word, StorySource source)
+        {
+            if (string.IsNullOrWhiteSpace(word)) return;
+            word = word.Trim();
+            if (!StorySources.TryGetValue(word, out var rows)) StorySources[word] = rows = new List<StorySource>();
+            if (!rows.Any(r => r.Chapter == source.Chapter && r.Location == source.Location && r.Condition == source.Condition))
+                rows.Add(source);
+        }
         public string Label(string word) => Labels.TryGetValue(word, out string label) && !string.IsNullOrEmpty(label) ? label : word;
 
         public static List<Recipe> ParseSource(string source)

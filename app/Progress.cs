@@ -152,6 +152,8 @@ namespace NimaHelper
         {
             // Older bridges only send names found in recipes. Keep the local catalogue searchable.
             var labels = live.Database.Labels;
+            if (BundledDatabase.StorySources.Count > 0)
+                live.Database.StorySources = BundledDatabase.StorySources;
             foreach (var pair in BundledDatabase.Labels)
                 if (!labels.TryGetValue(pair.Key, out string current) || string.IsNullOrEmpty(current) || current == pair.Key)
                     labels[pair.Key] = pair.Value;

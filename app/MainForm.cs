@@ -128,6 +128,7 @@ namespace NimaHelper
             string selected = CurrentWord; grid.DataSource = null;
             if (progress == null || selected == null)
             {
+                if (mode == QueryMode.Source) SetSourceCounts(0, 0);
                 heading.Text = monitor.BundledDatabase.Rules.Count == 0 ? "请先选择游戏文件夹以载入词库" : "没有匹配词";
                 footer.Text = "";
                 return;

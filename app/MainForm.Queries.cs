@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace NimaHelper
@@ -11,6 +13,10 @@ namespace NimaHelper
         private Label searchCaption;
         private readonly Label secondCaption = new Label();
         private readonly TextBox secondSearch = new TextBox();
+        private readonly Button recipeSources = new Button { Name = "recipeSources" };
+        private readonly Button storySources = new Button { Name = "storySources" };
+        private bool storyView;
+        private string sourceWord;
 
         private Control BuildModeSelector()
         {
@@ -40,6 +46,7 @@ namespace NimaHelper
                 bool discovery = mode == QueryMode.Discovery;
                 ownedOnly.Visible = reveal.Visible = discovery;
                 secondCaption.Visible = secondSearch.Visible = mode == QueryMode.Combination;
+                recipeSources.Visible = storySources.Visible = mode == QueryMode.Source;
                 searchCaption.Text = discovery ? "搜索中文 / English" :
                     mode == QueryMode.Source ? "目标词（中文 / English）" : "第一个词（中文 / English）";
                 BindWords();
@@ -63,11 +70,44 @@ namespace NimaHelper
             secondCaption.Visible = secondSearch.Visible = false;
             options.Controls.Add(secondCaption);
             options.Controls.Add(secondSearch);
+            foreach (var button in new[] { recipeSources, storySources })
+            {
+                button.AutoSize = true;
+                button.Margin = new Padding(0, 0, 8, 0);
+                button.FlatStyle = FlatStyle.Flat;
+                button.ForeColor = foreground;
+                button.FlatAppearance.BorderColor = muted;
+                button.Visible = false;
+                button.Click += (_, __) => { storyView = button == storySources; BindResults(); };
+                options.Controls.Add(button);
+            }
+            SetSourceCounts(0, 0);
+        }
+
+        private void SetSourceCounts(int recipes, int stories)
+        {
+            recipeSources.Text = "合成配方 (" + recipes + ")";
+            storySources.Text = "剧情与事件 (" + stories + ")";
+            recipeSources.Enabled = recipes > 0;
+            storySources.Enabled = stories > 0;
+            recipeSources.BackColor = storyView ? card : Color.FromArgb(42, 78, 76);
+            storySources.BackColor = storyView ? Color.FromArgb(42, 78, 76) : card;
         }
 
         private void ConfigureColumns()
         {
             grid.Columns.Clear();
+            bool story = mode == QueryMode.Source && storyView;
+            grid.DefaultCellStyle.WrapMode = story ? DataGridViewTriState.True : DataGridViewTriState.False;
+            grid.AutoSizeRowsMode = story ? DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders : DataGridViewAutoSizeRowsMode.None;
+            if (story)
+            {
+                grid.SelectionMode = DataGridViewSelectionMode.CellSelect;
+                AddColumn(nameof(StorySource.Chapter), "章节", 16);
+                AddColumn(nameof(StorySource.Location), "场景", 23);
+                AddColumn(nameof(StorySource.Condition), "获取条件", 61);
+                return;
+            }
             if (mode == QueryMode.Discovery)
             {
                 grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
@@ -99,13 +139,29 @@ namespace NimaHelper
             bool source = mode == QueryMode.Source;
             var rows = source ? QueryEngine.Sources(progress, selected) :
                 QueryEngine.Combinations(progress, selected, secondSearch.Text);
-            grid.DataSource = rows;
             string name = RecipeQueryRow.DisplayName(progress.Database, selected);
+            if (source)
+            {
+                if (!progress.Database.StorySources.TryGetValue(selected, out var stories)) stories = new List<StorySource>();
+                if (sourceWord != selected || (storyView ? stories.Count == 0 : rows.Count == 0))
+                    storyView = rows.Count == 0 && stories.Count > 0;
+                sourceWord = selected;
+                SetSourceCounts(rows.Count, stories.Count);
+                if (grid.Columns.Contains(nameof(StorySource.Chapter)) != storyView) ConfigureColumns();
+                if (storyView)
+                {
+                    grid.DataSource = stories.OrderBy(r => r.Chapter, StringComparer.Ordinal).ThenBy(r => r.Location, StringComparer.Ordinal).ToList();
+                    heading.Text = name + "   ·   " + stories.Count + " 条剧情与事件来源";
+                    footer.Text = "同一个词可能有多种获取途径。每行是一条独立记录。";
+                    return;
+                }
+            }
+            grid.DataSource = rows;
             heading.Text = name + "   ·   " + rows.Count + (source ? " 组来源" : " 条配方结果");
             if (rows.Count > 0)
                 footer.Text = source ? "材料齐全的配方优先显示。点击材料词名复制英文。" : "点击搭配词或合成结果可复制对应的英文词名。";
             else if (source)
-                footer.Text = "游戏组合表中没有这个词的合成来源。";
+                footer.Text = "当前游戏数据中未找到这个词的配方或可确认的剧情、事件获取记录。";
             else
                 footer.Text = string.IsNullOrWhiteSpace(secondSearch.Text) ? "游戏组合表中没有以这个词为材料的配方。" : "没有匹配这两个词的配方。清空第二个词可查看全部搭配。";
         }

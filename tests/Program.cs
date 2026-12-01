@@ -56,6 +56,29 @@ internal static class Tests
             check(QueryEngine.Find(db,state,"Water",false).Single().English=="Fire", "Native eligibility takes precedence");
             state.EligibleIds.Clear(); check(QueryEngine.Find(db,state,"Water",false).Count==0, "Empty native eligibility stays empty");
             var lookup = new ProgressState { Database = db, Owned = state.Owned, EligibleIds = state.EligibleIds };
+            // Miniature compiled Ink story. Includes unreachable test content, an input guard,
+            // a direct grant, a delayed grant and a collectible, all independent of game data.
+            InkWordSources.Read(db, @"{'root':[{ 'MEMORY2':[
+                'ev','str','^Ask about clouds','/str',{'VAR?':'brainspace'},'str','^Water','/str','?','/ev',{'*':'.^.c-0'},
+                {'c-0':[{'->':'MEMORY2.Cloud'}], 'c-7':['ev','str','^DebugOnly','/str',{'f()':'addToBrain'}],
+                 'Cloud':['^Just talking about MentionOnly','ev','str','^Beacon,Steam, Beacon','/str',{'f()':'addToBrain'},
+                 'ev','str','^ClearBrain; AddToBrainDelay,Delayed,2','/str','/ev',{'VAR=':'event'}]}],
+                'exploreMirror': [{'Paper':['ev',0,'/ev',{'VAR=':'addScrap'}]}],
+                'intro':['ev','str','^Initial','/str','/ev',{'VAR=':'create'}],
+                'global decl':['ev','str','^Unused','/str','/ev',{'VAR=':'create'}] }]}");
+            var beacon=db.StorySources["Beacon"].Single();
+            check(beacon.Chapter=="第2章" && beacon.Condition.Contains("输入「水」") && beacon.Condition.Contains("Ask about clouds"),
+                "Resolve a compiled choice to its reward branch, including its input predicate");
+            check(db.StorySources["Delayed"].Single().Location==beacon.Location && db.StorySources["Initial"].Single().Chapter=="第1章",
+                "Read delayed events and direct word grants");
+            check(db.StorySources["Desolation"].Single().Condition.Contains("碎片") && !db.Words.Contains("MentionOnly") &&
+                !db.Words.Contains("DebugOnly") && !db.Words.Contains("Unused"), "Only playable acquisition sites enter the search catalogue");
+            check(QueryEngine.Sources(lookup,"Beacon").Count==0 && WordSearch.Match(db.Words,"Beacon",db.Label).Single()=="Beacon",
+                "Search a story-only word with no translation, recipe, or inventory entry");
+            var oldBridge=JsonConvert.DeserializeObject<GameDatabase>("{\"Rules\":[],\"Labels\":{}}");
+            var fromLive=typeof(ProgressMonitor).GetMethod("FromLive",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            var liveSources=(ProgressState)fromLive.Invoke(monitor,new object[]{new LiveState{Database=oldBridge}});
+            check(liveSources.Database.StorySources["Beacon"].Single().Condition==beacon.Condition,"Older live bridges retain local story sources");
             check(QueryEngine.Combinations(lookup,"Fire","水").Single().SecondId=="Steam", "A collected result is listed with reversed bilingual inputs");
             var twoResults = QueryEngine.Combinations(lookup,"Water","Earth");
             check(twoResults.Select(x=>x.SecondId).SequenceEqual(new[]{"Mud","Life"}), "A pair exposes every output");
@@ -124,6 +147,17 @@ internal static class Tests
                 form.SearchForTest("水",true); form.CopyFirstForTest();
                 check(copied=="Earth" && results.Columns.Contains("Chinese"),"Returning to discovery restores its table and copy action");
                 form.StartPosition=FormStartPosition.Manual;form.Location=new Point(-30000,-30000);form.Opacity=0;form.ShowInTaskbar=false;form.Show();form.PerformLayout();Application.DoEvents();
+                source.Checked=true; first.Text="Beacon";
+                check(results.Rows.Count==1 && ((StorySource)results.Rows[0].DataBoundItem).Chapter=="第2章","Story-only targets automatically show their chapter and trigger");
+                first.Text="Steam";
+                var storyButton=(Button)form.Controls.Find("storySources",true).Single();
+                var recipeButton=(Button)form.Controls.Find("recipeSources",true).Single();
+                storyButton.PerformClick();
+                check(results.Rows.Count==1 && results.Columns.Contains("Condition"),"A word with both kinds of source can show the event");
+                recipeButton.PerformClick();
+                check(results.Rows.Count==1 && results.Rows[0].DataBoundItem is RecipeQueryRow,"Return to the recipe for the same target");
+                first.Text="not-in-fixture"; check(results.Rows.Count==0 && !storyButton.Enabled && !recipeButton.Enabled,"Unknown search clears both source counts");
+                discover.Checked=true; form.SearchForTest("水",true);
                 using(var image=new Bitmap(form.Width,form.Height)) { form.DrawToBitmap(image,new Rectangle(Point.Empty,image.Size)); image.Save(Path.Combine(work,"synthetic-preview.png")); }
                 check(form.StatusText.Contains("2 个词"),"Preview displays synthetic progress only");
             }
