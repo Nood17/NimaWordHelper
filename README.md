@@ -1,8 +1,8 @@
 # Am I Nima 单词组合助手
 
-输入中文或英文，查看还能合出新词的搭配。点击结果行即可复制英文词名，启用实时同步后，列表随游戏进度更新。
+输入中文或英文，可以查待发现搭配、查两个词的合成结果，也可以从目标词反查材料。启用实时同步后，材料和结果的拥有状态会随游戏进度更新。
 
-[下载 Windows 完整版（ZIP）](https://github.com/Nood17/NimaWordHelper/releases/download/v2.1.2/NimaWordHelper-Public-2.1.2-win-x64.zip) · [观看普通话配音演示（MP4）](https://github.com/Nood17/NimaWordHelper/releases/download/v2.1.0/NimaWordHelper-Promo-zh-CN.mp4) · [所有发行版本](https://github.com/Nood17/NimaWordHelper/releases)
+[下载 Windows 完整版（ZIP）](https://github.com/Nood17/NimaWordHelper/releases/download/v2.2.0/NimaWordHelper-Public-2.2.0-win-x64.zip) · [观看普通话配音演示（MP4）](https://github.com/Nood17/NimaWordHelper/releases/download/v2.1.0/NimaWordHelper-Promo-zh-CN.mp4) · [所有发行版本](https://github.com/Nood17/NimaWordHelper/releases)
 
 ## 下载后使用
 
@@ -16,7 +16,11 @@
 
 未连接游戏时使用存档模式；指定某个存档后，不会被实时进度覆盖。游戏中的词库变化通常在约一秒内反映到窗口。支持窗口置顶、仅显示已拥有的搭配，以及选择显示合成结果。
 
-查询沿用游戏的新词提示语义：至少一个组合结果尚未在当前词库中。它不判断某一配对是否曾经操作过。
+## 三种查询
+
+- **待发现搭配**沿用游戏的新词提示，只列出至少能产生一个未收集词条的搭配。
+- **合成查询**先在左侧选材料，再输入第二个词，查看这两个词的所有产物。第二个词留空可浏览第一种材料的全部配方，包括已收集的结果。
+- **来源查询**在左侧输入并选中目标词，查看游戏组合表中所有能产出它的材料对。材料齐全的组合排在前面。点击材料或结果的词名单元格可复制它的英文名。
 
 ## 运行环境
 

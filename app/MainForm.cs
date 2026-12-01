@@ -22,7 +22,7 @@ namespace NimaHelper
         public override string ToString() => Text;
     }
 
-    public sealed class MainForm : Form
+    public sealed partial class MainForm : Form
     {
         private readonly Color background = Color.FromArgb(17, 24, 32), card = Color.FromArgb(26, 36, 47), foreground = Color.FromArgb(229, 237, 244), muted = Color.FromArgb(157, 176, 191), accent = Color.FromArgb(105, 226, 185);
         private readonly ProgressMonitor monitor;
@@ -60,8 +60,8 @@ namespace NimaHelper
 
         private void BuildUi()
         {
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24, 16, 24, 16), ColumnCount = 1, RowCount = 5, BackColor = background };
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 54)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36)); Controls.Add(root);
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24, 16, 24, 16), ColumnCount = 1, RowCount = 6, BackColor = background };
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 54)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36)); Controls.Add(root);
             var titleRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 }; titleRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); titleRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
             var title = new Label { Text = "单词组合助手", Font = new Font(Font.FontFamily, 23, FontStyle.Bold), ForeColor = foreground, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
             var top = new CheckBox { Text = "窗口置顶", Checked = settings.TopMost, ForeColor = muted, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }; top.CheckedChanged += (_, __) => { TopMost = top.Checked; settings.TopMost = top.Checked; SaveSettings(); }; titleRow.Controls.Add(title, 0, 0); titleRow.Controls.Add(top, 1, 0); root.Controls.Add(titleRow, 0, 0);
@@ -69,17 +69,30 @@ namespace NimaHelper
             var toolbar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4 }; toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130)); toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120)); toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             sources.Dock = DockStyle.Fill; sources.DropDownStyle = ComboBoxStyle.DropDownList; sources.BackColor = card; sources.ForeColor = foreground; sources.FlatStyle = FlatStyle.Flat; sources.Margin = new Padding(0, 5, 12, 5); sources.SelectedIndexChanged += (_, __) => { if (binding) return; selectedSave = (sources.SelectedItem as SaveInfo)?.Path; RefreshProgress(true); };
             toolbar.Controls.Add(sources, 0, 0); toolbar.Controls.Add(Button("启用实时同步", InstallBridge), 1, 0); toolbar.Controls.Add(Button("游戏文件夹", ChooseGameFolder), 2, 0); toolbar.Controls.Add(Button("存档文件夹", ChooseSaveFolder), 3, 0); root.Controls.Add(toolbar, 0, 2);
-            var columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(0, 12, 0, 0) }; columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 275)); columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); root.Controls.Add(columns, 0, 3);
+            root.Controls.Add(BuildModeSelector(), 0, 3);
+            var columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(0, 12, 0, 0) }; columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 275)); columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); root.Controls.Add(columns, 0, 4);
             var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, Padding = new Padding(0, 0, 16, 0) }; left.RowStyles.Add(new RowStyle(SizeType.Absolute, 26)); left.RowStyles.Add(new RowStyle(SizeType.Absolute, 42)); left.RowStyles.Add(new RowStyle(SizeType.Absolute, 32)); left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            left.Controls.Add(Label("搜索中文 / English", muted), 0, 0); search.Dock = DockStyle.Fill; search.BackColor = card; search.ForeColor = foreground; search.BorderStyle = BorderStyle.FixedSingle; search.Font = new Font(Font.FontFamily, 14); search.Margin = new Padding(0, 2, 0, 2); search.TextChanged += (_, __) => BindWords(); left.Controls.Add(search, 0, 1);
+            searchCaption = Label("搜索中文 / English", muted);
+            left.Controls.Add(searchCaption, 0, 0); search.Name = "wordSearch"; search.Dock = DockStyle.Fill; search.BackColor = card; search.ForeColor = foreground; search.BorderStyle = BorderStyle.FixedSingle; search.Font = new Font(Font.FontFamily, 14); search.Margin = new Padding(0, 2, 0, 2); search.TextChanged += (_, __) => BindWords(); left.Controls.Add(search, 0, 1);
             wordCount.Dock = DockStyle.Fill; wordCount.TextAlign = ContentAlignment.MiddleLeft; wordCount.ForeColor = muted; left.Controls.Add(wordCount, 0, 2);
-            words.Dock = DockStyle.Fill; words.BorderStyle = BorderStyle.None; words.BackColor = card; words.ForeColor = foreground; words.Font = new Font(Font.FontFamily, 10); words.ItemHeight = 27; words.IntegralHeight = false; words.SelectedIndexChanged += (_, __) => { if (!binding) BindPartners(); }; left.Controls.Add(words, 0, 3); columns.Controls.Add(left, 0, 0);
+            words.Dock = DockStyle.Fill; words.BorderStyle = BorderStyle.None; words.BackColor = card; words.ForeColor = foreground; words.Font = new Font(Font.FontFamily, 10); words.ItemHeight = 27; words.IntegralHeight = false; words.SelectedIndexChanged += (_, __) => { if (!binding) BindResults(); }; left.Controls.Add(words, 0, 3); columns.Controls.Add(left, 0, 0);
             var right = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3 }; right.RowStyles.Add(new RowStyle(SizeType.Absolute, 50)); right.RowStyles.Add(new RowStyle(SizeType.Absolute, 36)); right.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); heading.Dock = DockStyle.Fill; heading.Font = new Font(Font.FontFamily, 15, FontStyle.Bold); heading.TextAlign = ContentAlignment.MiddleLeft; right.Controls.Add(heading, 0, 0);
-            var options = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty }; ownedOnly.Text = "仅已拥有的搭配"; ownedOnly.Checked = true; ownedOnly.AutoSize = true; ownedOnly.ForeColor = muted; ownedOnly.Margin = new Padding(0, 4, 24, 0); ownedOnly.CheckedChanged += (_, __) => BindWords(); reveal.Text = "显示合成结果"; reveal.AutoSize = true; reveal.ForeColor = muted; reveal.Margin = new Padding(0, 4, 0, 0); reveal.CheckedChanged += (_, __) => grid.Columns["Result"].Visible = reveal.Checked; options.Controls.Add(ownedOnly); options.Controls.Add(reveal); right.Controls.Add(options, 0, 1);
+            var options = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty }; ownedOnly.Text = "仅已拥有的搭配"; ownedOnly.Checked = true; ownedOnly.AutoSize = true; ownedOnly.ForeColor = muted; ownedOnly.Margin = new Padding(0, 4, 24, 0); ownedOnly.CheckedChanged += (_, __) => BindWords(); reveal.Text = "显示合成结果"; reveal.AutoSize = true; reveal.ForeColor = muted; reveal.Margin = new Padding(0, 4, 0, 0); reveal.CheckedChanged += (_, __) => { if (mode == QueryMode.Discovery) grid.Columns["Result"].Visible = reveal.Checked; }; options.Controls.Add(ownedOnly); options.Controls.Add(reveal); AddRecipeSearchControls(options); right.Controls.Add(options, 0, 1);
             grid.Dock = DockStyle.Fill; grid.BackgroundColor = card; grid.BorderStyle = BorderStyle.None; grid.GridColor = Color.FromArgb(46, 59, 71); grid.EnableHeadersVisualStyles = false; grid.AutoGenerateColumns = false; grid.ReadOnly = true; grid.AllowUserToAddRows = false; grid.AllowUserToDeleteRows = false; grid.AllowUserToResizeRows = false; grid.RowHeadersVisible = false; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; grid.MultiSelect = false; grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill; grid.RowTemplate.Height = 43; grid.ColumnHeadersHeight = 38; grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
             grid.DefaultCellStyle.BackColor = card; grid.DefaultCellStyle.ForeColor = foreground; grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(42, 78, 76); grid.DefaultCellStyle.SelectionForeColor = foreground; grid.DefaultCellStyle.Padding = new Padding(8, 0, 4, 0); grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(34, 48, 61); grid.ColumnHeadersDefaultCellStyle.ForeColor = muted; grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(8, 0, 0, 0); grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = grid.ColumnHeadersDefaultCellStyle.BackColor;
-            grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Chinese", DataPropertyName = "Chinese", HeaderText = "搭配词", FillWeight = 32 }); grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "English", DataPropertyName = "English", HeaderText = "英文（点击复制）", FillWeight = 46 }); grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Availability", DataPropertyName = "Availability", HeaderText = "状态", FillWeight = 22 }); grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Result", DataPropertyName = "Result", HeaderText = "合成结果", FillWeight = 70, Visible = false }); grid.CellClick += (_, e) => { if (e.RowIndex >= 0) CopyRow(e.RowIndex); }; grid.KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.C) { e.Handled = true; e.SuppressKeyPress = true; if (grid.CurrentRow != null) CopyRow(grid.CurrentRow.Index); } }; right.Controls.Add(grid, 0, 2); columns.Controls.Add(right, 1, 0);
-            footer.Dock = DockStyle.Fill; footer.ForeColor = muted; footer.TextAlign = ContentAlignment.BottomLeft; footer.Text = "点击搭配行复制英文词名  ·  仅列出能产生未收集词条的组合"; root.Controls.Add(footer, 0, 4);
+            grid.Name = "queryResults";
+            ConfigureColumns();
+            grid.CellClick += (_, e) => CopyRow(e.RowIndex, e.ColumnIndex);
+            grid.KeyDown += (_, e) =>
+            {
+                if (e.Control && e.KeyCode == Keys.C && grid.CurrentCell != null)
+                {
+                    e.Handled = true; e.SuppressKeyPress = true;
+                    CopyRow(grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex);
+                }
+            };
+            right.Controls.Add(grid, 0, 2); columns.Controls.Add(right, 1, 0);
+            footer.Dock = DockStyle.Fill; footer.ForeColor = muted; footer.TextAlign = ContentAlignment.BottomLeft; footer.Text = "点击搭配行复制英文词名  ·  仅列出能产生未收集词条的组合"; root.Controls.Add(footer, 0, 5);
         }
         private Label Label(string text, Color color) => new Label { Text = text, ForeColor = color, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
         private Button Button(string text, Action action)
@@ -105,12 +118,12 @@ namespace NimaHelper
             var db = progress.Database;
             var allWords = db.Words.Concat(progress.Owned).Distinct(StringComparer.Ordinal);
             var list = string.IsNullOrWhiteSpace(search.Text)
-                ? (ownedOnly.Checked ? progress.Owned : allWords).OrderBy(w => w, StringComparer.Ordinal).ToList()
+                ? (mode == QueryMode.Discovery && ownedOnly.Checked ? progress.Owned : allWords).OrderBy(w => w, StringComparer.Ordinal).ToList()
                 : WordSearch.Match(allWords, search.Text, db.Label);
-            binding = true; words.BeginUpdate(); words.Items.Clear(); foreach (string w in list) words.Items.Add(new WordItem { Word = w, Text = db.Label(w) == w ? w : db.Label(w) + "  /  " + w }); words.EndUpdate();
-            int index = list.IndexOf(previous); if (list.Count > 0) words.SelectedIndex = index >= 0 ? index : 0; binding = false; wordCount.Text = list.Count + " 个匹配词"; BindPartners();
+            binding = true; words.BeginUpdate(); words.Items.Clear(); foreach (string w in list) words.Items.Add(new WordItem { Word = w, Text = RecipeQueryRow.DisplayName(db, w) }); words.EndUpdate();
+            int index = list.IndexOf(previous); if (list.Count > 0) words.SelectedIndex = index >= 0 ? index : 0; binding = false; wordCount.Text = list.Count + " 个匹配词"; BindResults();
         }
-        private void BindPartners()
+        private void BindResults()
         {
             string selected = CurrentWord; grid.DataSource = null;
             if (progress == null || selected == null)
@@ -119,16 +132,28 @@ namespace NimaHelper
                 footer.Text = "";
                 return;
             }
+            if (mode != QueryMode.Discovery) { BindRecipes(selected); return; }
             var rows = QueryEngine.Find(progress.Database, progress, selected, ownedOnly.Checked); grid.DataSource = rows;
             string ownership = progress.Owned.Contains(selected) ? "" : "（未拥有）";
             heading.Text = progress.Database.Label(selected) + " / " + selected + ownership + "   ·   " + rows.Count + " 个待发现搭配";
             if (rows.Count == 0) footer.Text = ownedOnly.Checked ? "已拥有的搭配词中没有待发现搭配。取消筛选可查看其他搭配词。" : "这个词在当前进度下没有待发现搭配。";
             else footer.Text = "点击任意搭配行复制英文词名  ·  " + (progress.IsLive ? "随游玩自动刷新" : "存档保存后自动刷新");
         }
-        private void CopyRow(int index)
+        private void CopyRow(int index, int column = 0)
         {
-            if (index < 0 || index >= grid.Rows.Count || !(grid.Rows[index].DataBoundItem is PartnerRow row)) return;
-            try { copy(row.CopyText); footer.Text = "已复制英文：" + row.CopyText; footer.ForeColor = accent; }
+            if (index < 0 || index >= grid.Rows.Count || column < 0 || column >= grid.Columns.Count) return;
+            var item = grid.Rows[index].DataBoundItem;
+            string english;
+            if (item is PartnerRow partner) english = partner.CopyText;
+            else if (item is RecipeQueryRow recipe)
+            {
+                string property = grid.Columns[column].DataPropertyName;
+                if (property == nameof(RecipeQueryRow.FirstName)) english = recipe.FirstId;
+                else if (property == nameof(RecipeQueryRow.SecondName)) english = recipe.SecondId;
+                else return;
+            }
+            else return;
+            try { copy(english); footer.Text = "已复制英文：" + english; footer.ForeColor = accent; }
             catch (System.Runtime.InteropServices.ExternalException) { footer.Text = "剪贴板暂时被占用，请再点击一次。"; }
         }
         public void SearchForTest(string query, bool allWords) { ownedOnly.Checked = !allWords; search.Text = query; BindWords(); }
@@ -165,7 +190,8 @@ namespace NimaHelper
                 if (IsDisposed) return;
                 monitor.SetDatabase(database); SaveSettings(); RefreshProgress(true);
                 if (progress.Owned.Count == 0) ownedOnly.Checked = false;
-                footer.Text = "本地词库已载入 · " + database.Rules.Count + " 条规则 · 点击搭配行复制英文";
+                if (mode == QueryMode.Discovery && CurrentWord != null && grid.Rows.Count > 0)
+                    footer.Text = "本地词库已载入 · " + database.Rules.Count + " 条规则 · 点击搭配行复制英文";
             }
             catch (Exception ex) { if (!IsDisposed) { status.Text = "无法读取词库：" + Privacy.SafeError(ex); status.ForeColor = Color.Salmon; } }
             finally { loadingData = false; }

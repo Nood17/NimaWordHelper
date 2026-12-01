@@ -21,6 +21,7 @@ namespace NimaHelper
         public string Revision { get; set; }
         public string Description { get; set; }
         public bool IsLive { get; set; }
+        public bool HasInventory { get; set; } = true;
         public HashSet<string> Owned { get; set; } = new HashSet<string>(StringComparer.Ordinal);
         public HashSet<string> EligibleIds { get; set; }
         public GameDatabase Database { get; set; }
@@ -36,6 +37,31 @@ namespace NimaHelper
 
     public static class QueryEngine
     {
+        public static List<RecipeQueryRow> Combinations(ProgressState state, string first, string secondQuery)
+        {
+            var db = state.Database;
+            var recipes = db.Rules.Where(r => r.A == first || r.B == first);
+            if (!string.IsNullOrWhiteSpace(secondQuery))
+            {
+                var matches = WordSearch.Match(db.Words.Concat(state.Owned), secondQuery, db.Label);
+                var partners = new HashSet<string>(matches, StringComparer.Ordinal);
+                recipes = recipes.Where(r => partners.Contains(r.Partner(first)));
+            }
+            return recipes.GroupBy(r => r.Partner(first), StringComparer.Ordinal)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .SelectMany(g => g.SelectMany(r => r.Results).Distinct(StringComparer.Ordinal)
+                    .Select(result => new RecipeQueryRow(state, g.Key, result))).ToList();
+        }
+
+        public static List<RecipeQueryRow> Sources(ProgressState state, string target)
+        {
+            return state.Database.Rules.Where(r => r.Results.Contains(target, StringComparer.Ordinal))
+                .GroupBy(r => r.Id, StringComparer.Ordinal).Select(g => g.First())
+                .OrderByDescending(r => state.Owned.Contains(r.A) && state.Owned.Contains(r.B))
+                .ThenBy(r => r.A, StringComparer.Ordinal).ThenBy(r => r.B, StringComparer.Ordinal)
+                .Select(r => new RecipeQueryRow(state, r.A, r.B)).ToList();
+        }
+
         public static List<PartnerRow> Find(GameDatabase db, ProgressState state, string word, bool ownedOnly)
         {
             return db.Rules.Where(r => r.A == word || r.B == word)
@@ -138,7 +164,7 @@ namespace NimaHelper
             if (live?.Ready == true && live.Database?.Rules.Count > 0)
                 return FromLive(live);
             var save = string.IsNullOrEmpty(selectedSave) ? Saves.FirstOrDefault() : Saves.FirstOrDefault(s => string.Equals(s.Path, selectedSave, StringComparison.OrdinalIgnoreCase));
-            if (save == null) return new ProgressState { Revision = "none:" + selectedSave, Description = "尚未找到存档，可选择存档文件夹或查看全部搭配", Database = BundledDatabase };
+            if (save == null) return new ProgressState { Revision = "none:" + selectedSave, Description = "尚未找到存档，可选择存档文件夹或查看全部搭配", HasInventory = false, Database = BundledDatabase };
             return new ProgressState { Revision = save.Path + ":" + save.ModifiedUtc.Ticks + (live != null ? ":menu" : ""), Description = "存档模式  ·  " + System.IO.Path.GetFileName(save.Path) + "  ·  " + save.Owned.Count + " 个词  ·  " + (live != null ? "游戏未进入存档" : "等待游戏实时连接"), Owned = save.Owned, Database = BundledDatabase };
         }
     }

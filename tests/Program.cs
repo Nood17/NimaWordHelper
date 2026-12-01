@@ -55,6 +55,24 @@ internal static class Tests
             state.EligibleIds = new HashSet<string> { db.Rules[0].Id };
             check(QueryEngine.Find(db,state,"Water",false).Single().English=="Fire", "Native eligibility takes precedence");
             state.EligibleIds.Clear(); check(QueryEngine.Find(db,state,"Water",false).Count==0, "Empty native eligibility stays empty");
+            var lookup = new ProgressState { Database = db, Owned = state.Owned, EligibleIds = state.EligibleIds };
+            check(QueryEngine.Combinations(lookup,"Fire","水").Single().SecondId=="Steam", "A collected result is listed with reversed bilingual inputs");
+            var twoResults = QueryEngine.Combinations(lookup,"Water","Earth");
+            check(twoResults.Select(x=>x.SecondId).SequenceEqual(new[]{"Mud","Life"}), "A pair exposes every output");
+            check(QueryEngine.Combinations(lookup,"Water","").Count==4 && QueryEngine.Combinations(lookup,"Water","无此词").Count==0, "Optional partner or unmatched partner");
+            check(QueryEngine.Combinations(lookup,"Water","Water").Single().SecondId=="Lake", "Same word in both slots");
+            check(QueryEngine.Sources(lookup,"Life").Single().SecondId=="Earth" && QueryEngine.Sources(lookup,"Lake").Single().FirstId=="Water", "Reverse lookup includes secondary outputs and self pairs");
+            check(QueryEngine.Sources(lookup,"Earth").Count==0,"Keyword with no recipe source");
+            var repeated = new GameDatabase { Rules = new List<Recipe>(db.Rules) {
+                new Recipe { A="Earth", B="Water", Results=new[]{"Life"} },
+                new Recipe { A="Wind", B="Fire", Results=new[]{"Life"} }
+            }, Labels=db.Labels };
+            var recipeState = new ProgressState { Database=repeated, Owned=new HashSet<string>{"Water","Earth"} };
+            var routes=QueryEngine.Sources(recipeState,"Life");
+            check(routes.Count==2 && routes[0].FirstId=="Water" && routes[0].SecondStatus=="已拥有", "Distinct sources rank owned ingredients first");
+            check(QueryEngine.Combinations(recipeState,"Water","Earth").Count==2, "Mirrored rows do not duplicate outputs");
+            recipeState.HasInventory=false;
+            check(QueryEngine.Sources(recipeState,"Life")[0].FirstStatus=="未知","Catalogue works without an inventory");
             DateTime now=DateTime.UtcNow; var live=new LiveState { ProcessId=7,ProcessStartedUtcTicks=100 }; var hb=new LiveHeartbeat { ProcessId=7,ProcessStartedUtcTicks=100,UtcTicks=now.Ticks };
             check(ProgressMonitor.IsFresh(live,hb,now,(_,__)=>true), "Fresh session");
             check(!ProgressMonitor.IsFresh(live,hb,now.AddSeconds(8),(_,__)=>true), "Stale session");
@@ -92,6 +110,19 @@ internal static class Tests
                 check(form.CurrentWord=="Earth" && form.CurrentPartnerCount==2,"Removing the filter also shows the unowned partner");
                 form.SearchForTest("水",true); form.CopyFirstForTest();
                 check(copied=="Earth", "Copy handler returns the English partner identifier");
+                var combine=(RadioButton)form.Controls.Find("modeCombination",true).Single();
+                var source=(RadioButton)form.Controls.Find("modeSource",true).Single();
+                var discover=(RadioButton)form.Controls.Find("modeDiscovery",true).Single();
+                var second=(TextBox)form.Controls.Find("secondWord",true).Single();
+                var first=(TextBox)form.Controls.Find("wordSearch",true).Single();
+                var results=(DataGridView)form.Controls.Find("queryResults",true).Single();
+                combine.Checked=true; second.Text="土";
+                check(results.Rows.Count==2 && ((RecipeQueryRow)results.Rows[0].DataBoundItem).SecondId=="Mud", "Forward tab accepts Chinese input and displays both outputs");
+                source.Checked=true; first.Text="蒸汽";
+                check(results.Rows.Count==1 && ((RecipeQueryRow)results.Rows[0].DataBoundItem).SecondId=="Fire", "Source tab uses the target field only");
+                source.Checked=false; discover.Checked=true;
+                form.SearchForTest("水",true); form.CopyFirstForTest();
+                check(copied=="Earth" && results.Columns.Contains("Chinese"),"Returning to discovery restores its table and copy action");
                 form.StartPosition=FormStartPosition.Manual;form.Location=new Point(-30000,-30000);form.Opacity=0;form.ShowInTaskbar=false;form.Show();form.PerformLayout();Application.DoEvents();
                 using(var image=new Bitmap(form.Width,form.Height)) { form.DrawToBitmap(image,new Rectangle(Point.Empty,image.Size)); image.Save(Path.Combine(work,"synthetic-preview.png")); }
                 check(form.StatusText.Contains("2 个词"),"Preview displays synthetic progress only");
