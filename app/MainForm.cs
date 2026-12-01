@@ -117,8 +117,17 @@ namespace NimaHelper
             string previous = CurrentWord;
             var db = progress.Database;
             bool craftable = mode == QueryMode.Craftable;
+            bool undiscovered = mode == QueryMode.Undiscovered;
             if (craftable) craftableWords = QueryEngine.CraftableNewWords(progress);
-            var allWords = craftable ? craftableWords.Keys : db.Words.Concat(progress.Owned).Distinct(StringComparer.Ordinal);
+            IEnumerable<string> allWords = db.Words.Concat(progress.Owned).Distinct(StringComparer.Ordinal);
+            if (craftable) allWords = craftableWords.Keys;
+            if (undiscovered)
+            {
+                knownUncollected = QueryEngine.KnownUncollectedWords(progress);
+                allWords = progress.HasInventory && includeUnconfirmed.Checked
+                    ? db.Words.Where(w => !string.IsNullOrWhiteSpace(w) && !progress.Owned.Contains(w))
+                    : knownUncollected;
+            }
             var list = string.IsNullOrWhiteSpace(search.Text)
                 ? (mode == QueryMode.Discovery && ownedOnly.Checked ? progress.Owned : allWords).OrderBy(w => w, StringComparer.Ordinal).ToList()
                 : WordSearch.Match(allWords, search.Text, db.Label);
@@ -126,6 +135,8 @@ namespace NimaHelper
             int index = list.IndexOf(previous); if (list.Count > 0) words.SelectedIndex = index >= 0 ? index : 0; binding = false;
             if (craftable)
                 wordCount.Text = search.TextLength == 0 ? list.Count + " 个可合成新词" : list.Count + " / " + craftableWords.Count + " 个可合成新词";
+            else if (undiscovered)
+                wordCount.Text = list.Count + " 个未发现词";
             else
                 wordCount.Text = list.Count + " 个匹配词";
             BindResults();
@@ -136,8 +147,15 @@ namespace NimaHelper
             if (mode == QueryMode.Craftable && progress != null) { BindCraftable(selected); return; }
             if (progress == null || selected == null)
             {
-                if (mode == QueryMode.Source) SetSourceCounts(0, 0);
-                heading.Text = monitor.BundledDatabase.Rules.Count == 0 ? "请先选择游戏文件夹以载入词库" : "没有匹配词";
+                if (ShowsSources) SetSourceCounts(0, 0);
+                if (progress?.Database.Rules.Count == 0 && progress.Database.StorySources.Count == 0)
+                    heading.Text = "请先选择游戏文件夹以载入词库";
+                else if (mode == QueryMode.Undiscovered && progress?.HasInventory != true)
+                    heading.Text = "选取存档或连接游戏后查看";
+                else if (mode == QueryMode.Undiscovered && search.TextLength == 0)
+                    heading.Text = includeUnconfirmed.Checked ? "已收集所有已索引词" : "已收集所有已确认来源的词";
+                else
+                    heading.Text = "没有匹配词";
                 footer.Text = "";
                 return;
             }

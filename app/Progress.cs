@@ -37,6 +37,27 @@ namespace NimaHelper
 
     public static class QueryEngine
     {
+        public static HashSet<string> KnownUncollectedWords(ProgressState state)
+        {
+            var reachable = new HashSet<string>(StringComparer.Ordinal);
+            if (!state.HasInventory) return reachable;
+
+            reachable.UnionWith(state.Owned);
+            reachable.UnionWith(state.Database.StorySources.Where(entry => entry.Value.Count > 0).Select(entry => entry.Key));
+            int previousCount;
+            do
+            {
+                previousCount = reachable.Count;
+                foreach (var rule in state.Database.Rules)
+                    if (reachable.Contains(rule.A) && reachable.Contains(rule.B))
+                        foreach (string result in rule.Results)
+                            if (!string.IsNullOrWhiteSpace(result)) reachable.Add(result);
+            } while (reachable.Count > previousCount);
+
+            reachable.ExceptWith(state.Owned);
+            return reachable;
+        }
+
         public static Dictionary<string, List<RecipeQueryRow>> CraftableNewWords(ProgressState state)
         {
             if (!state.HasInventory) return new Dictionary<string, List<RecipeQueryRow>>(StringComparer.Ordinal);

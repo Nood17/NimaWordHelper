@@ -106,6 +106,18 @@ internal static class Tests
             check(QueryEngine.CraftableNewWords(craftState).Single().Key == "Life", "Craftable list respects live eligibility");
             craftState.HasInventory = false;
             check(QueryEngine.CraftableNewWords(craftState).Count == 0, "Craftable list requires progress data");
+            var remainingDb = new GameDatabase { Rules = new List<Recipe> {
+                new Recipe { A = "A", B = "B", Results = new[] { "Second" } },
+                new Recipe { A = "Seed", B = "Seed", Results = new[] { "A", "B", " " } },
+                new Recipe { A = "Missing", B = "Seed", Results = new[] { "Blocked" } },
+                new Recipe { A = "Cycle", B = "Seed", Results = new[] { "Cycle" } }
+            }};
+            remainingDb.AddSource("Seed", new StorySource { Chapter = "Day 1", Location = "Room", Condition = "Open a box" });
+            var remainingState = new ProgressState { Database = remainingDb, EligibleIds = new HashSet<string>() };
+            check(QueryEngine.KnownUncollectedWords(remainingState).SetEquals(new[] { "Seed", "A", "B", "Second" }),
+                "Undiscovered list follows multi-step recipes and story grants without admitting cycles with missing ingredients");
+            remainingState.HasInventory = false;
+            check(QueryEngine.KnownUncollectedWords(remainingState).Count == 0, "Unknown progress is not an empty collection");
             DateTime now=DateTime.UtcNow; var live=new LiveState { ProcessId=7,ProcessStartedUtcTicks=100 }; var hb=new LiveHeartbeat { ProcessId=7,ProcessStartedUtcTicks=100,UtcTicks=now.Ticks };
             check(ProgressMonitor.IsFresh(live,hb,now,(_,__)=>true), "Fresh session");
             check(!ProgressMonitor.IsFresh(live,hb,now.AddSeconds(8),(_,__)=>true), "Stale session");
@@ -188,6 +200,30 @@ internal static class Tests
                 check(form.CurrentWord == "Lake" && results.Rows.Count == 1, "Other craftable words remain after refresh");
                 discover.Checked = true;
                 check(first.Text == "水" && form.CurrentWord == "Water", "Switching back restores the previous search");
+                db.AddSource("Earth", new StorySource { Chapter = "Day 1", Location = "Shelf", Condition = "Inspect a pot" });
+                db.Labels["Beacon"] = "灯标";
+                var undiscovered = (RadioButton)form.Controls.Find("modeUndiscovered", true).Single();
+                var unconfirmed = (CheckBox)form.Controls.Find("includeUnconfirmed", true).Single();
+                undiscovered.Checked = true;
+                check(first.Text == "" && wordList.Items.Cast<WordItem>().Any(w => w.Word == "Life") &&
+                    wordList.Items.Cast<WordItem>().All(w => w.Word != "Steam" && w.Word != "Dust"),
+                    "Undiscovered tab shows future recipes, excludes owned words and hides unconfirmed paths by default");
+                first.Text = "灯标";
+                check(form.CurrentWord == "Beacon" && results.Rows[0].DataBoundItem is StorySource,
+                    "Story-only word opens its story source directly in the undiscovered tab");
+                first.Text = "尘";
+                check(wordList.Items.Count == 0, "An unconfirmed word is hidden by default");
+                unconfirmed.Checked = true;
+                check(form.CurrentWord == "Dust" && results.Rows[0].DataBoundItem is RecipeQueryRow,
+                    "Optional unconfirmed words can be found in Chinese and reveal their known recipes");
+                first.Text = "泥";
+                check(form.CurrentWord == "Mud" && ((RecipeQueryRow)results.Rows[0].DataBoundItem).SecondStatus == "未拥有",
+                    "Undiscovered recipes show missing materials");
+                writeSave("save_2.es3", new[] { "Water", "Fire", "Steam", "Mud" }, 302);
+                File.SetLastWriteTimeUtc(Path.Combine(saves, "save_2.es3"), DateTime.UtcNow.AddSeconds(4));
+                typeof(MainForm).GetMethod("RefreshProgress", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    .Invoke(form, new object[] { false });
+                check(wordList.Items.Count == 0 && results.Rows.Count == 0, "A collected word leaves the undiscovered list on the next refresh");
             }
             var resources=typeof(GameDataImporter).Assembly.GetManifestResourceNames();
             check(resources.Contains("deps.Newtonsoft.Json.dll") && resources.Contains("deps.AssetsTools.NET.dll"), "Single EXE embeds official runtime dependencies");

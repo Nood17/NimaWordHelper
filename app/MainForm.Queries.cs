@@ -8,17 +8,23 @@ namespace NimaHelper
 {
     public sealed partial class MainForm
     {
-        private enum QueryMode { Discovery, Combination, Source, Craftable }
+        private enum QueryMode { Discovery, Combination, Source, Craftable, Undiscovered }
         private QueryMode mode;
         private Label searchCaption;
         private readonly Label secondCaption = new Label();
         private readonly TextBox secondSearch = new TextBox();
         private readonly Button recipeSources = new Button { Name = "recipeSources" };
         private readonly Button storySources = new Button { Name = "storySources" };
+        private readonly CheckBox includeUnconfirmed = new CheckBox { Name = "includeUnconfirmed" };
         private bool storyView;
         private string sourceWord;
         private Dictionary<string, List<RecipeQueryRow>> craftableWords;
-        private string craftableSearch = "", otherSearch = "";
+        private HashSet<string> knownUncollected;
+        private readonly Dictionary<QueryMode, string> searchHistory = new Dictionary<QueryMode, string>();
+        private bool ShowsSources => mode == QueryMode.Source || mode == QueryMode.Undiscovered;
+
+        private static QueryMode SearchGroup(QueryMode value) =>
+            value == QueryMode.Craftable || value == QueryMode.Undiscovered ? value : QueryMode.Discovery;
 
         private Control BuildModeSelector()
         {
@@ -27,6 +33,7 @@ namespace NimaHelper
             AddMode(bar, QueryMode.Combination, "合成查询");
             AddMode(bar, QueryMode.Source, "来源查询");
             AddMode(bar, QueryMode.Craftable, "可合成新词");
+            AddMode(bar, QueryMode.Undiscovered, "未发现新词");
             return bar;
         }
 
@@ -43,20 +50,24 @@ namespace NimaHelper
             tab.CheckedChanged += (_, __) =>
             {
                 if (!tab.Checked) return;
-                bool wasCraftable = mode == QueryMode.Craftable;
-                bool isCraftable = value == QueryMode.Craftable;
-                if (wasCraftable) craftableSearch = search.Text;
-                if (isCraftable) otherSearch = search.Text;
+                searchHistory[SearchGroup(mode)] = search.Text;
                 mode = value;
                 grid.DataSource = null;
                 ConfigureColumns();
                 bool discovery = mode == QueryMode.Discovery;
                 ownedOnly.Visible = reveal.Visible = discovery;
                 secondCaption.Visible = secondSearch.Visible = mode == QueryMode.Combination;
-                recipeSources.Visible = storySources.Visible = mode == QueryMode.Source;
-                searchCaption.Text = isCraftable ? "搜索可合成的新词" : discovery ? "搜索中文 / English" :
-                    mode == QueryMode.Source ? "目标词（中文 / English）" : "第一个词（中文 / English）";
-                string query = isCraftable ? craftableSearch : wasCraftable ? otherSearch : search.Text;
+                recipeSources.Visible = storySources.Visible = ShowsSources;
+                includeUnconfirmed.Visible = mode == QueryMode.Undiscovered;
+                searchCaption.Text = mode switch
+                {
+                    QueryMode.Craftable => "搜索可合成的新词",
+                    QueryMode.Undiscovered => "搜索未发现的新词",
+                    QueryMode.Combination => "第一个词（中文 / English）",
+                    QueryMode.Source => "目标词（中文 / English）",
+                    _ => "搜索中文 / English"
+                };
+                string query = searchHistory.TryGetValue(SearchGroup(mode), out var previousQuery) ? previousQuery : "";
                 if (search.Text == query) BindWords();
                 else search.Text = query;
             };
@@ -90,6 +101,13 @@ namespace NimaHelper
                 button.Click += (_, __) => { storyView = button == storySources; BindResults(); };
                 options.Controls.Add(button);
             }
+            includeUnconfirmed.Text = "包含来源未确认的词";
+            includeUnconfirmed.AutoSize = true;
+            includeUnconfirmed.ForeColor = muted;
+            includeUnconfirmed.Margin = new Padding(8, 5, 0, 0);
+            includeUnconfirmed.Visible = false;
+            includeUnconfirmed.CheckedChanged += (_, __) => BindWords();
+            options.Controls.Add(includeUnconfirmed);
             SetSourceCounts(0, 0);
         }
 
@@ -106,7 +124,7 @@ namespace NimaHelper
         private void ConfigureColumns()
         {
             grid.Columns.Clear();
-            bool story = mode == QueryMode.Source && storyView;
+            bool story = ShowsSources && storyView;
             grid.DefaultCellStyle.WrapMode = story ? DataGridViewTriState.True : DataGridViewTriState.False;
             grid.AutoSizeRowsMode = story ? DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders : DataGridViewAutoSizeRowsMode.None;
             if (story)
@@ -134,7 +152,7 @@ namespace NimaHelper
                 AddColumn(nameof(RecipeQueryRow.SecondName), "材料二（点击复制英文）", 50);
                 return;
             }
-            bool source = mode == QueryMode.Source;
+            bool source = ShowsSources;
             AddColumn(nameof(RecipeQueryRow.FirstName), source ? "材料一" : "搭配词", 35);
             AddColumn(nameof(RecipeQueryRow.FirstStatus), "状态", 15);
             AddColumn(nameof(RecipeQueryRow.SecondName), source ? "材料二" : "合成结果", 35);
@@ -151,7 +169,8 @@ namespace NimaHelper
 
         private void BindRecipes(string selected)
         {
-            bool source = mode == QueryMode.Source;
+            footer.ForeColor = muted;
+            bool source = ShowsSources;
             var rows = source ? QueryEngine.Sources(progress, selected) :
                 QueryEngine.Combinations(progress, selected, secondSearch.Text);
             string name = RecipeQueryRow.DisplayName(progress.Database, selected);
@@ -173,7 +192,9 @@ namespace NimaHelper
             }
             grid.DataSource = rows;
             heading.Text = name + "   ·   " + rows.Count + (source ? " 组来源" : " 条配方结果");
-            if (rows.Count > 0)
+            if (mode == QueryMode.Undiscovered && !knownUncollected.Contains(selected))
+                footer.Text = "目前尚未确认这个词的完整获取途径。";
+            else if (rows.Count > 0)
                 footer.Text = source ? "材料齐全的配方优先显示。点击材料词名复制英文。" : "点击搭配词或合成结果可复制对应的英文词名。";
             else if (source)
                 footer.Text = "当前游戏数据中未找到这个词的配方或可确认的剧情、事件获取记录。";
